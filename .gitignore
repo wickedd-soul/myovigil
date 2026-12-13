@@ -1,0 +1,31 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Frontend (Node / Vite / Svelte)
+node_modules/
+frontend/dist/
+frontend/.vite/
+*.local
+
+# Backend (Python / FastAPI / CV)
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Sensitive data, configs & recordings
+.env
+.env.*
+*.log
+recordings/
+*.mp4
+*.mkv
+*.avi
+*.wav
+*.sqlite
+*.db

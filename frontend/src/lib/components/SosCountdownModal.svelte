@@ -1,0 +1,34 @@
+<script>
+  let { open = false, remaining = 15, contactName = 'Mom & Dad', onCancel, onSendNow } = $props();
+</script>
+
+{#if open}
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-[#1e0810]/90 p-4 backdrop-blur-sm" role="alertdialog" aria-modal="true" aria-labelledby="sosHeading">
+    <div class="w-full max-w-md rounded-2xl border border-rose-500/45 bg-[#171222] p-7 text-center shadow-2xl">
+      <div class="mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-full border-4 border-rose-500 bg-rose-500/15 text-3xl font-bold text-rose-200">
+        {remaining}
+      </div>
+      <h2 id="sosHeading" class="text-lg font-semibold text-slate-50">Unusual Sustained Movement Detected</h2>
+      <p class="mt-2 text-sm text-slate-300">
+        Alerting <strong>{contactName}</strong> via local alarm &amp; Telegram in <strong>{remaining}</strong> seconds unless canceled.
+      </p>
+
+      <div class="mt-5 flex flex-col gap-2.5">
+        <button
+          type="button"
+          onclick={onCancel}
+          class="rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-emerald-950 hover:bg-emerald-400"
+        >
+          I'm Awake — Cancel Alert
+        </button>
+        <button
+          type="button"
+          onclick={onSendNow}
+          class="rounded-xl border border-slate-700 bg-white/[0.04] px-4 py-2.5 text-xs font-medium text-slate-300 hover:bg-white/[0.08]"
+        >
+          Send SOS Immediately (Demo)
+        </button>
+      </div>
+    </div>
+  </div>
+{/if}
