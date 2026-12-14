@@ -9,11 +9,11 @@
   All contributors must retain this copyright header and follow the offline-privacy rules below.
 -->
 
-# SleepWatch v1.0 — Offline Nocturnal Seizure, Convulsion & Adherence Monitor
+# SleepWatch v0.2 — Offline Nocturnal Seizure, Convulsion & Adherence Monitor
 
 > **Download for Windows (No Python or Coding Setup Required):**  
-> Grab **`SleepWatch-Setup-1.0.0.exe`** from **[GitHub Releases](https://github.com/wickedd-soul/sleepwatch/releases/latest)** (`v1.0.0`, 140.58 MB).  
-> *(Note: This first public pre-trained release is not yet code-signed, so Windows SmartScreen may show **"More info" -> "Run anyway"** until open-source code signing is connected.)*
+> Grab **`SleepWatch-Setup-0.2.0.exe`** from **[GitHub Releases](https://github.com/wickedd-soul/sleepwatch/releases/latest)** (`v0.2.0`).  
+> *(Note: This early open-source pre-release uses deterministic motion/FFT + pose/audio heuristics and is not yet Authenticode-signed, so Windows SmartScreen may show **"More info" -> "Run anyway"** until open-source code signing is connected.)*
 
 > **IMPORTANT NOTICE — NO CLINICAL DATASETS OR SEIZURE CLIPS YET (SEEKING CONTRIBUTORS):**  
 > **This project currently has NO real nocturnal seizure datasets or clinical seizure video clips; detection right now uses deterministic motion/FFT and audio heuristics calibrated only on synthetic test signals. We are actively looking for contributors (neuroscience students, researchers, clinicians, and ML engineers) to help gather publicly licensed or ethics-approved clinical/acted seizure clips and normal-sleep control datasets so we can train and validate our detection model efficiently—while keeping all user data 100% offline under GNU AGPLv3.**  
@@ -75,7 +75,7 @@ SleepWatch runs **100% locally on the user's laptop or desktop** (Windows and ma
 
 ## Release History & Detailed Changelog
 
-### SleepWatch v1.0 — First Official Open Source Repo Release (`2026-12-14`)
+### SleepWatch v0.2 — Full-Stack Desktop, Hardware & Offline Pose Release (`2026-12-14`)
 
 Today's milestones turned the standalone frontend prototype into a complete full-stack, hardware-tested desktop application across four commits:
 
@@ -88,7 +88,7 @@ Built the complete local Python backend (`backend/`) and connected the Svelte da
   - `checkins` (daily actual sleep hours and morning grogginess check-in)
   - `events` (timestamped episodes, duration, peak Hz, motion/audio scores, clip filenames, review status, user notes, algorithm version)
 - **Deterministic Multimodal Seizure & Jerk Analyzer (`backend/detector.py`):**
-  - `PoseExtractor`: Optional **MediaPipe Pose** (`model_complexity=0`) tracking 10 key upper/lower body joints (shoulders, elbows, wrists, hips, knees) using the **80th percentile displacement** so single-limb focal movement isn't diluted by a still torso. *(Note: On newer MediaPipe builds such as `1.4.0` without legacy `mp.solutions.pose`, `PoseExtractor` degrades gracefully and `/api/status` reports `"poseAvailable": false`, relying automatically on optical `absdiff` motion + FFT + audio fusion.)*
+  - `PoseExtractor`: Offline **MediaPipe PoseLandmarker** (`backend/assets/pose_landmarker_lite.task`, with legacy `mp.solutions.pose` fallback) tracking 10 key upper/lower body joints (shoulders, elbows, wrists, hips, knees) using the **80th percentile displacement** so single-limb focal movement isn't diluted by a still torso (`"poseAvailable": true`).
   - `SeizureMotionDetector`: Blends Pose velocity with optical `absdiff` frame motion (handles blankets/occlusions), applies a **Hanning-windowed FFT** over `1.5–6.0 Hz` to detect sustained rhythmic convulsions (`>= 10s`, `cooldown=8s`, `hangover=0.75s`), tracks brief `< 4s` transients as `jerk` logs (`0.05s–4.0s` above `0.42` spike threshold), fuses bedside audio (`+0.25 * audio` boost above `0.35` threshold), and detects low-light conditions (`brightness < 18.0` on non-IR feeds).
 - **Memory-Bounded 30s Ring Buffer & H.264 Exporter (`backend/ring_buffer.py`):**
   - Buffers 30 seconds of JPEG-compressed frames at 15 FPS (~20–40 MB RAM instead of gigabytes of raw arrays).
@@ -153,11 +153,13 @@ Yesterday's foundation release established the application shell, visual languag
 ```text
 sleepwatch/
 ├── LICENSE                          # GNU Affero General Public License v3.0 (GNU AGPLv3)
-├── README.md                        # Project overview, architecture, API docs, v0.1 & v1.0 changelog
+├── README.md                        # Project overview, architecture, API docs, v0.1 & v0.2 changelog
 ├── .gitignore                       # Excludes .venv, node_modules, build/, dist/, data/, recordings/, secrets
 ├── desktop.py                       # Native pywebview desktop launcher (auto free port + GUI log guard)
 ├── backend/
 │   ├── __init__.py
+│   ├── assets/
+│   │   └── pose_landmarker_lite.task # Offline MediaPipe PoseLandmarker model (5.5 MB)
 │   ├── config.py                    # App metadata, frozen PyInstaller & OS user-data path helpers
 │   ├── main.py                      # FastAPI routes, MJPEG /video_feed, WebSocket /ws/alerts, SPA host
 │   ├── vision_engine.py             # Threaded camera capture, DirectShow/AVFoundation probing, SOS & dose loop
@@ -168,11 +170,11 @@ sleepwatch/
 │   ├── notifier.py                  # sounddevice local alert chime + optional Telegram Bot SOS sender
 │   ├── requirements.txt             # Python dependencies
 │   └── tests/
-│       ├── test_detector.py         # 6 unit tests for seizure/jerk detection, audio boost, IR dark, MP4 export
+│       ├── test_detector.py         # 7 unit tests for seizure/jerk detection, pose model, audio boost, IR dark, MP4 export
 │       └── test_api.py              # 6 integration tests for API, devices, DirectShow, WASAPI dB, alarm toggle
 ├── packaging/
 │   ├── build_windows.ps1            # One-command build pipeline (UI -> pytest -> PyInstaller -> Inno Setup)
-│   ├── installer.iss                # Inno Setup 6 script producing SleepWatch-Setup-1.0.0.exe
+│   ├── installer.iss                # Inno Setup 6 script producing SleepWatch-Setup-0.2.0.exe
 │   ├── make_icon.py                 # Generates multi-resolution Windows .ico badge
 │   ├── requirements-build.txt       # Build-only tools (pyinstaller, pillow)
 │   ├── sleepwatch.ico               # Application icon
@@ -258,7 +260,7 @@ py -3.12 -m venv .venv
 ```powershell
 .\.venv\Scripts\python.exe -m pytest backend\tests -v
 ```
-All **12 automated tests** (`6` in `test_detector.py` and `6` in `test_api.py`) verify movement/FFT detection, brief vs. sustained discrimination, audio boost fusion, IR dark warnings, H.264 `.mp4` clip export, DirectShow parsing, WASAPI dB mic scaling, dose scheduling, local alarm toggles, and recordings purge.
+All **13 automated tests** (`7` in `test_detector.py` and `6` in `test_api.py`) verify movement/FFT detection, offline PoseLandmarker initialization, brief vs. sustained discrimination, audio boost fusion, IR dark warnings, H.264 `.mp4` clip export, DirectShow parsing, WASAPI dB mic scaling, dose scheduling, local alarm toggles, and recordings purge.
 
 ### 4. Frontend-Only Dev Mode
 ```powershell
@@ -271,7 +273,7 @@ Runs Vite at `http://localhost:5173`. If the Python backend is not running, the 
 
 ## Roadmap
 
-- [x] **Windows Desktop Installer:** Standalone `SleepWatch-Setup-1.0.0.exe` published under [GitHub Releases](https://github.com/wickedd-soul/sleepwatch/releases/latest) (macOS `.dmg` planned next).
+- [x] **Windows Desktop Installer:** Standalone `SleepWatch-Setup-0.2.0.exe` published under [GitHub Releases](https://github.com/wickedd-soul/sleepwatch/releases/latest) (macOS `.dmg` planned next).
 - [ ] **Code-Signed Releases:** Set up open-source Authenticode signing (SignPath Foundation) under **GNU AGPLv3** to remove Windows SmartScreen warnings.
 - [ ] **Clinical & Dataset Validation:** Calibrate sensitivity and reduce false alarms using publicly licensed or ethics-approved nocturnal seizure and normal-sleep control datasets with medical & neuroscience collaborators.
 

@@ -7,7 +7,8 @@ from pathlib import Path
 
 import numpy as np
 
-from backend.detector import SeizureMotionDetector
+from backend.config import POSE_MODEL_PATH
+from backend.detector import PoseExtractor, SeizureMotionDetector
 from backend.ring_buffer import RollingVideoBuffer
 
 
@@ -81,3 +82,14 @@ def test_rolling_video_buffer_exports_mp4(tmp_path: Path) -> None:
     assert out is not None
     assert out.exists()
     assert out.stat().st_size > 0
+
+
+def test_pose_extractor_initializes_offline_model() -> None:
+    assert POSE_MODEL_PATH.exists()
+    extractor = PoseExtractor()
+    try:
+        assert extractor.available is True
+        blank = np.zeros((180, 320, 3), dtype=np.uint8)
+        assert extractor.extract(blank) is None
+    finally:
+        extractor.close()

@@ -11,8 +11,8 @@ import sys
 from pathlib import Path
 
 APP_NAME = "SleepWatch"
-APP_VERSION = "1.0.0"
-ALGORITHM_VERSION = "1.0.0-cv-audio"
+APP_VERSION = "0.2.0"
+ALGORITHM_VERSION = "0.2.0-cv-audio"
 
 IS_FROZEN = bool(getattr(sys, "frozen", False))
 
@@ -37,6 +37,7 @@ DATA_DIR = USER_DATA_DIR / "data"
 RECORDINGS_DIR = USER_DATA_DIR / "recordings"
 LOG_DIR = USER_DATA_DIR / "logs"
 FRONTEND_DIST_DIR = ROOT_DIR / "frontend" / "dist"
+POSE_MODEL_PATH = ROOT_DIR / "backend" / "assets" / "pose_landmarker_lite.task"
 DB_PATH = DATA_DIR / "sleepwatch.db"
 
 

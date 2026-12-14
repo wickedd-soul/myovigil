@@ -12,6 +12,7 @@ ROOT_DIR = Path(SPECPATH).resolve().parent
 
 datas = [
     (str(ROOT_DIR / "frontend" / "dist"), "frontend/dist"),
+    (str(ROOT_DIR / "backend" / "assets"), "backend/assets"),
     (str(ROOT_DIR / "LICENSE"), "."),
     (str(ROOT_DIR / "README.md"), "."),
 ]
@@ -47,7 +48,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["tkinter", "matplotlib", "IPython", "pytest"],
+    excludes=["tkinter", "IPython", "pytest"],
     noarchive=False,
     optimize=0,
 )

@@ -208,13 +208,39 @@ class SeizureMotionDetector:
 
 
 class PoseExtractor:
-    """Optional MediaPipe Pose wrapper that degrades gracefully if unavailable."""
+    """Offline MediaPipe Pose wrapper supporting Tasks PoseLandmarker and legacy solutions fallback."""
 
     def __init__(self) -> None:
         self._pose = None
+        self._landmarker = None
+        self._mp = None
         self.available = False
         try:
             import mediapipe as mp  # type: ignore
+
+            from .config import POSE_MODEL_PATH
+
+            if POSE_MODEL_PATH.exists() and hasattr(mp, "tasks"):
+                try:
+                    from mediapipe.tasks.python import BaseOptions  # type: ignore
+                    from mediapipe.tasks.python.vision import (  # type: ignore
+                        PoseLandmarker,
+                        PoseLandmarkerOptions,
+                        RunningMode,
+                    )
+
+                    opts = PoseLandmarkerOptions(
+                        base_options=BaseOptions(model_asset_path=str(POSE_MODEL_PATH)),
+                        running_mode=RunningMode.IMAGE,
+                        min_pose_detection_confidence=0.5,
+                        min_tracking_confidence=0.5,
+                    )
+                    self._landmarker = PoseLandmarker.create_from_options(opts)
+                    self._mp = mp
+                    self.available = True
+                    return
+                except Exception:
+                    self._landmarker = None
 
             if hasattr(mp, "solutions") and hasattr(mp.solutions, "pose"):
                 self._pose = mp.solutions.pose.Pose(
@@ -226,31 +252,50 @@ class PoseExtractor:
                 self.available = True
         except Exception:
             self._pose = None
+            self._landmarker = None
             self.available = False
 
     # Upper/lower key body joints: shoulders, elbows, wrists, hips, knees
     _JOINT_INDICES = (11, 12, 13, 14, 15, 16, 23, 24, 25, 26)
 
     def extract(self, bgr_frame: np.ndarray) -> np.ndarray | None:
-        if not self._pose:
+        if not self.available:
             return None
         try:
             import cv2  # type: ignore
 
-            rgb = cv2.cvtColor(bgr_frame, cv2.COLOR_BGR2RGB)
-            res = self._pose.process(rgb)
-            if not res.pose_landmarks:
-                return None
-            lm = res.pose_landmarks.landmark
-            pts = [[lm[idx].x, lm[idx].y] for idx in self._JOINT_INDICES]
-            return np.asarray(pts, dtype=np.float32)
+            rgb = np.ascontiguousarray(cv2.cvtColor(bgr_frame, cv2.COLOR_BGR2RGB))
+            if self._landmarker is not None and self._mp is not None:
+                mp_img = self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=rgb)
+                res = self._landmarker.detect(mp_img)
+                if not res.pose_landmarks:
+                    return None
+                lm = res.pose_landmarks[0]
+                pts = [[lm[idx].x, lm[idx].y] for idx in self._JOINT_INDICES]
+                return np.asarray(pts, dtype=np.float32)
+
+            if self._pose is not None:
+                res = self._pose.process(rgb)
+                if not res.pose_landmarks:
+                    return None
+                lm = res.pose_landmarks.landmark
+                pts = [[lm[idx].x, lm[idx].y] for idx in self._JOINT_INDICES]
+                return np.asarray(pts, dtype=np.float32)
+            return None
         except Exception:
             return None
 
     def close(self) -> None:
-        if self._pose:
+        if self._landmarker is not None:
+            try:
+                self._landmarker.close()
+            except Exception:
+                pass
+            self._landmarker = None
+        if self._pose is not None:
             try:
                 self._pose.close()
             except Exception:
                 pass
             self._pose = None
+        self.available = False

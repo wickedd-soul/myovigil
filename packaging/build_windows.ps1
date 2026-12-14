@@ -31,7 +31,7 @@ Write-Host "==> [4/5] Building PyInstaller --onedir bundle..."
 & $PyExe -m PyInstaller --clean --noconfirm (Join-Path $Root "packaging\sleepwatch.spec")
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-Write-Host "==> [5/5] Compiling Inno Setup installer (SleepWatch-Setup-1.0.0.exe)..."
+Write-Host "==> [5/5] Compiling Inno Setup installer (SleepWatch-Setup-0.2.0.exe)..."
 $IsccCandidates = @(
     "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
     "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
@@ -51,4 +51,4 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "`nDone! Outputs:"
 Write-Host "  Portable folder : $Root\dist\SleepWatch\SleepWatch.exe"
-Write-Host "  Windows setup   : $Root\dist\installer\SleepWatch-Setup-1.0.0.exe"
+Write-Host "  Windows setup   : $Root\dist\installer\SleepWatch-Setup-0.2.0.exe"

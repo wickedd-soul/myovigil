@@ -3,7 +3,7 @@
 ; Copyright (c) 2026 Amrendra Kumar (wickedd-soul). Licensed under GNU AGPLv3.
 
 #define MyAppName "SleepWatch"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "0.2.0"
 #define MyAppPublisher "Amrendra Kumar (wickedd-soul)"
 #define MyAppURL "https://github.com/wickedd-soul/sleepwatch"
 #define MyAppExeName "SleepWatch.exe"
