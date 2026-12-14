@@ -97,7 +97,11 @@ def _recordings_stats() -> dict[str, Any]:
     }
 
 
-def create_app(db_path: Path | None = None, start_engine: bool = True) -> FastAPI:
+def create_app(
+    db_path: Path | None = None,
+    start_engine: bool = True,
+    frontend_dist_dir: Path | None = None,
+) -> FastAPI:
     db = Database(db_path=db_path)
     notifier = Notifier()
     ws_manager = ConnectionManager()
@@ -362,8 +366,9 @@ def create_app(db_path: Path | None = None, start_engine: bool = True) -> FastAP
         except WebSocketDisconnect:
             ws_manager.disconnect(websocket)
 
-    if FRONTEND_DIST_DIR.exists():
-        dist_root = FRONTEND_DIST_DIR.resolve()
+    dist_dir = frontend_dist_dir if frontend_dist_dir is not None else FRONTEND_DIST_DIR
+    if dist_dir.exists():
+        dist_root = dist_dir.resolve()
         assets_dir = dist_root / "assets"
         if assets_dir.exists():
             app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")

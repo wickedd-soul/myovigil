@@ -154,20 +154,28 @@ def test_local_alarm_toggle_persists(tmp_path: Path) -> None:
 
 
 def test_spa_blocks_path_traversal(tmp_path: Path) -> None:
-    app = create_app(db_path=tmp_path / "test_spa.db", start_engine=False)
+    dist_dir = tmp_path / "dist"
+    (dist_dir / "assets").mkdir(parents=True)
+    (dist_dir / "index.html").write_text("<html><body>SleepWatch SPA</body></html>", encoding="utf-8")
+    (tmp_path / "secret.txt").write_text("TOP_SECRET_CREDENTIAL", encoding="utf-8")
+
+    app = create_app(
+        db_path=tmp_path / "test_spa.db",
+        start_engine=False,
+        frontend_dist_dir=dist_dir,
+    )
     with TestClient(app) as client:
         root = client.get("/")
         assert root.status_code == 200
-        assert "SleepWatch" in root.text
+        assert "SleepWatch SPA" in root.text
 
-        # Normalized HTTP client requests must never leak repo files
-        for bad_path in ("/%2e%2e/%2e%2e/LICENSE", "/..%2f..%2fbackend/config.py", "/../../README.md"):
+        # Normalized HTTP client requests must never leak files outside dist_dir
+        for bad_path in ("/%2e%2e/secret.txt", "/../secret.txt"):
             resp = client.get(bad_path)
-            assert "GNU AFFERO" not in resp.text
-            assert "APP_VERSION" not in resp.text
+            assert "TOP_SECRET_CREDENTIAL" not in resp.text
 
-        # Unnormalized server paths (e.g., curl --path-as-is / %2e%2e) must return 404
-        for raw_path in ("/..%5c..%5cLICENSE", "/..%2f..%2fREADME.md"):
+        # Unnormalized server paths must be rejected with 404
+        for raw_path in ("/..%2fsecret.txt", "/..%5csecret.txt"):
             resp = client.get(raw_path)
             assert resp.status_code == 404
-            assert "GNU AFFERO" not in resp.text
+            assert "TOP_SECRET_CREDENTIAL" not in resp.text
