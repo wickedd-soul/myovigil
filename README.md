@@ -11,6 +11,9 @@
 
 # SleepWatch v1.0 — Offline Nocturnal Seizure, Convulsion & Adherence Monitor
 
+> **IMPORTANT NOTICE — NO CLINICAL DATASETS OR SEIZURE CLIPS YET (SEEKING CONTRIBUTORS):**  
+> **This project currently has NO real nocturnal seizure datasets or clinical seizure video clips; detection right now uses deterministic motion/FFT and audio heuristics calibrated only on synthetic test signals. We are actively looking for contributors (neuroscience students, researchers, clinicians, and ML engineers) to help gather publicly licensed or ethics-approved clinical/acted seizure clips and normal-sleep control datasets so we can train and validate our detection model efficiently—while keeping all user data 100% offline under GNU AGPLv3.**
+
 > **Copyright & Attribution Notice:**  
 > `Copyright (c) 2026 Amrendra Kumar (wickedd-soul).`  
 > Licensed and maintained **open-source for life** under **GNU AGPLv3** (see [`LICENSE`](LICENSE)) so no third party can turn this codebase into a closed-source paid app or proprietary SaaS service. Any fork, contribution, or derivative work must preserve original author attribution, keep all copyright notices intact, and remain open source under the same license terms.
