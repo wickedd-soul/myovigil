@@ -2,8 +2,8 @@
   COPYRIGHT NOTICE
   Copyright (c) 2026 Amrendra Kumar (GitHub: wickedd-soul). All rights reserved.
 
-  This repository is prepared for open-source release under GNU GPLv3 / AGPLv3 so
-  derivative works remain open-source for life.
+  This repository is licensed under the GNU Affero General Public License v3.0
+  (GNU AGPLv3 — see LICENSE) so derivative works and hosted forks remain open-source for life.
   No part of this codebase may be redistributed, re-uploaded with attribution removed,
   or commercialized in closed-source form without explicit written permission from the author.
   All contributors must retain this copyright header and follow the offline-privacy rules below.
@@ -13,7 +13,7 @@
 
 > **Copyright & Attribution Notice:**  
 > `Copyright (c) 2026 Amrendra Kumar (wickedd-soul).`  
-> Intended to be released and maintained **open-source for life** (GNU GPLv3 / AGPLv3) so no third party can turn this codebase into a closed-source paid product. Any fork, contribution, or derivative work must preserve original author attribution, keep all copyright notices intact, and remain open source under the same license terms.
+> Licensed and maintained **open-source for life** under **GNU AGPLv3** (see [`LICENSE`](LICENSE)) so no third party can turn this codebase into a closed-source paid app or proprietary SaaS service. Any fork, contribution, or derivative work must preserve original author attribution, keep all copyright notices intact, and remain open source under the same license terms.
 
 > **Medical & Safety Disclaimer:**  
 > SleepWatch is an **experimental sleep-movement logging, medication-adherence, and caregiver alerting aid** designed to help patients and neurologists review overnight events. **It is NOT a certified medical device**, has **not** received CDSCO or FDA clearance, cannot read brain electrical spikes (EEG), and cannot detect non-motor/absence seizures without visible movement or audible cues. Always treat clinician-prescribed medications and emergency medical protocols as primary care.
@@ -256,7 +256,7 @@ Runs Vite at `http://localhost:5173`. If the Python backend is not running, the 
 ## Packaging & Release Roadmap (Next Steps)
 
 - [ ] Freeze into a standalone Windows desktop distribution using `PyInstaller --onedir` + **Inno Setup** (`SleepWatch-Setup.exe`) and macOS `.dmg` bundle so end users install and run SleepWatch with zero Python setup.
-- [ ] Apply for free open-source Authenticode code signing (e.g., **SignPath Foundation** via GitHub Actions) once the repository is transitioned from private staging to public GNU GPLv3 / AGPLv3 release, removing Windows "Unknown publisher" SmartScreen warnings.
+- [ ] Apply for free open-source Authenticode code signing (e.g., **SignPath Foundation** via GitHub Actions) once the repository is transitioned from private staging to public **GNU AGPLv3** release, removing Windows "Unknown publisher" SmartScreen warnings.
 - [ ] Validate sensitivity and false-positive rejection against publicly licensed nocturnal video/pose datasets and feedback from neuroscience collaborators.
 
 ---
@@ -265,4 +265,4 @@ Runs Vite at `http://localhost:5173`. If the Python backend is not running, the 
 
 - **100% Offline Patient Data:** All video/audio processing, SQLite databases (`data/`), and recorded clips (`recordings/`) remain strictly on the user's local device. Never commit real bedroom footage or patient data to Git/GitHub.
 - **Public/Simulated Data Only for Development:** Model calibration, unit tests, and community validation may only use publicly licensed datasets, synthetic canvas/video frames, or acted test footage.
-- **Open-Source Attribution:** Contributors agree that all code and ideas contributed to this repository remain open-source for life under GNU GPLv3 / AGPLv3 with original author attribution (`Amrendra Kumar / wickedd-soul`) preserved.
+- **Open-Source Attribution:** Contributors agree that all code and ideas contributed to this repository remain open-source for life under **GNU AGPLv3** ([LICENSE](LICENSE)) with original author attribution (`Amrendra Kumar / wickedd-soul`) preserved.
