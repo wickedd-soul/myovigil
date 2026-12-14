@@ -39,9 +39,9 @@
   let isNetworkCam = $derived(stateData.settings.cameraSource === 'network');
   let micEnabled = $derived(Number(stateData.settings.micDeviceIndex) >= 0);
 
-  async function refreshHardwareDevices() {
+  async function refreshHardwareDevices(forceRefresh = false) {
     if (backendLive) {
-      const [cams, mics] = await Promise.all([fetchConnectedCameras(), fetchConnectedMics()]);
+      const [cams, mics] = await Promise.all([fetchConnectedCameras(forceRefresh), fetchConnectedMics()]);
       if (Array.isArray(cams) && cams.length > 0) cameraOptions = cams;
       if (Array.isArray(mics) && mics.length > 0) micOptions = mics;
       return;
@@ -176,7 +176,7 @@
         <div class="text-[11px] font-semibold uppercase tracking-wider text-indigo-300">Step 1 of 4</div>
         <button
           type="button"
-          onclick={refreshHardwareDevices}
+          onclick={() => refreshHardwareDevices(true)}
           class="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-white/[0.03] px-2.5 py-1 text-[11px] text-slate-300 hover:border-indigo-400"
         >
           <RefreshCw class="h-3 w-3" />
@@ -271,6 +271,16 @@
             <span class="text-xs text-emerald-300">{cameraFeedback}</span>
           {/if}
         </div>
+
+        {#if backendLive}
+          <div class="overflow-hidden rounded-xl border border-slate-800 bg-[#050914]">
+            <div class="flex items-center justify-between border-b border-slate-800/80 px-3 py-1.5 text-[11px] text-slate-400">
+              <span>Live Selected Camera Preview</span>
+              <span class="font-mono text-slate-300">{stateData.settings.cameraSource}</span>
+            </div>
+            <img src="/video_feed" alt="Selected camera preview" class="aspect-video w-full object-cover" />
+          </div>
+        {/if}
 
         <!-- Microphone Dropdown + Live Sound Sensitivity Bar -->
         <div class="border-t border-slate-800 pt-4">

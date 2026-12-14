@@ -11,7 +11,7 @@ from backend.config import RECORDINGS_DIR
 from backend.database import Database
 from backend.main import create_app
 from backend.notifier import Notifier
-from backend.vision_engine import VisionEngine
+from backend.vision_engine import VisionEngine, parse_dshow_video_devices
 
 
 def test_health_bootstrap_and_regimen_crud(tmp_path: Path) -> None:
@@ -110,3 +110,18 @@ def test_device_endpoints_and_dose_scheduler(tmp_path: Path) -> None:
             f.unlink()
         except Exception:
             pass
+
+
+def test_parse_dshow_video_devices_preserves_index_order() -> None:
+    sample_stderr = (
+        '[in#0] "USB2.0 HD UVC WebCam" (video)\n'
+        '[in#0]   Alternative name "@device_pnp_..."\n'
+        '[in#0] "GlideX SharedCam" (video)\n'
+        '[in#0] "Redmi K50i (Windows Virtual Camera)" (video)\n'
+        '[in#0] "Microphone (C-Media(R) Audio)" (audio)\n'
+    )
+    assert parse_dshow_video_devices(sample_stderr) == [
+        "USB2.0 HD UVC WebCam",
+        "GlideX SharedCam",
+        "Redmi K50i (Windows Virtual Camera)",
+    ]

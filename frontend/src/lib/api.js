@@ -28,9 +28,9 @@ export async function fetchBootstrap() {
   return null;
 }
 
-export async function fetchConnectedCameras() {
+export async function fetchConnectedCameras(refresh = false) {
   try {
-    return await apiJson('/api/devices/cameras');
+    return await apiJson(`/api/devices/cameras${refresh ? '?refresh=true' : ''}`);
   } catch {
     return null;
   }

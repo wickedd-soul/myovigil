@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -27,11 +28,38 @@ from .notifier import Notifier
 from .ring_buffer import RollingVideoBuffer
 
 
-def _friendly_camera_names() -> list[str]:
-    """Best-effort OS query for connected camera names (Windows WMI / macOS system_profiler)."""
+def parse_dshow_video_devices(stderr_text: str) -> list[str]:
+    """Parse exact DirectShow video device names in index order from `ffmpeg -list_devices true -f dshow`."""
     names: list[str] = []
+    for line in stderr_text.splitlines():
+        if "(video)" not in line:
+            continue
+        m = re.search(r'"([^"]+)"\s+\(video\)', line)
+        if m:
+            names.append(m.group(1).strip())
+    return names
+
+
+def _friendly_camera_names() -> list[str]:
+    """Query connected camera names in exact backend enumeration order."""
     try:
         if sys.platform == "win32":
+            try:
+                import imageio_ffmpeg  # type: ignore
+
+                ff = imageio_ffmpeg.get_ffmpeg_exe()
+                res = subprocess.run(
+                    [ff, "-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"],
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
+                )
+                dshow_names = parse_dshow_video_devices(res.stderr or "")
+                if dshow_names:
+                    return dshow_names
+            except Exception:
+                pass
+
             cmd = (
                 "Get-CimInstance Win32_PnPEntity -ErrorAction SilentlyContinue "
                 "| Where-Object { $_.PNPClass -in @('Camera','Image') -and $_.Status -eq 'OK' } "
@@ -46,9 +74,9 @@ def _friendly_camera_names() -> list[str]:
             if res.returncode == 0 and res.stdout.strip():
                 parsed = json.loads(res.stdout)
                 if isinstance(parsed, str):
-                    names = [parsed]
-                elif isinstance(parsed, list):
-                    names = [str(x) for x in parsed if x]
+                    return [parsed]
+                if isinstance(parsed, list):
+                    return [str(x) for x in parsed if x]
         elif sys.platform == "darwin":
             res = subprocess.run(
                 ["system_profiler", "SPCameraDataType", "-json"],
@@ -58,12 +86,42 @@ def _friendly_camera_names() -> list[str]:
             )
             if res.returncode == 0 and res.stdout.strip():
                 parsed = json.loads(res.stdout)
-                for cam in parsed.get("SPCameraDataType", []):
-                    if cam.get("_name"):
-                        names.append(str(cam["_name"]))
+                return [
+                    str(cam["_name"])
+                    for cam in parsed.get("SPCameraDataType", [])
+                    if cam.get("_name")
+                ]
     except Exception:
         pass
-    return names
+    return []
+
+
+def open_video_capture(source: str | int, is_network: bool = False) -> cv2.VideoCapture:
+    """Open VideoCapture with a consistent OS camera backend so indices match friendly names."""
+    if isinstance(source, int):
+        if sys.platform == "win32":
+            cap = cv2.VideoCapture(source, cv2.CAP_DSHOW)
+            if not cap.isOpened():
+                cap.release()
+                cap = cv2.VideoCapture(source)
+        elif sys.platform == "darwin":
+            cap = cv2.VideoCapture(source, cv2.CAP_AVFOUNDATION)
+            if not cap.isOpened():
+                cap.release()
+                cap = cv2.VideoCapture(source)
+        else:
+            cap = cv2.VideoCapture(source)
+    else:
+        if is_network:
+            os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp|fflags;nobuffer|flags;low_delay"
+        cap = cv2.VideoCapture(source)
+
+    if cap.isOpened():
+        try:
+            cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        except Exception:
+            pass
+    return cap
 
 
 def _quality_label(width: int, height: int, fps: float) -> str:
@@ -83,20 +141,39 @@ def _quality_label(width: int, height: int, fps: float) -> str:
     return f"{res_tag} · {fps_int} fps"
 
 
-def list_connected_cameras(max_probe: int = 3) -> list[dict[str, Any]]:
+def list_connected_cameras(
+    max_probe: int = 4,
+    *,
+    active_index: int | None = None,
+    active_quality: str | None = None,
+) -> list[dict[str, Any]]:
     """Probe connected local cameras and return names + detected footage quality in parentheses."""
     friendly = _friendly_camera_names()
+    probe_count = len(friendly) if friendly else max_probe
     found: list[dict[str, Any]] = []
 
-    for idx in range(max_probe):
-        cap = cv2.VideoCapture(idx)
+    for idx in range(probe_count):
+        name = friendly[idx] if idx < len(friendly) else f"Connected Camera #{idx + 1}"
+        # Never open a duplicate VideoCapture handle on the camera currently streaming in _run_loop
+        if active_index is not None and idx == active_index and active_quality:
+            found.append(
+                {
+                    "id": f"cam:{idx}",
+                    "index": idx,
+                    "name": name,
+                    "quality": active_quality,
+                    "label": f"{name} ({active_quality})",
+                }
+            )
+            continue
+
+        cap = open_video_capture(idx)
         try:
             if not cap.isOpened():
                 continue
             w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
             h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
             fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
-            name = friendly[idx] if idx < len(friendly) else f"Connected Camera #{idx + 1}"
             quality = _quality_label(w, h, fps)
             found.append(
                 {
@@ -217,6 +294,7 @@ class VisionEngine:
         self.detector = SeizureMotionDetector(sample_hz=float(self.fps))
 
         self._lock = threading.Lock()
+        self._cap_lock = threading.Lock()
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -226,6 +304,14 @@ class VisionEngine:
         self.latest_jpeg: bytes | None = None
         self._preview_paused: bool = False
         self._last_dose_check_ts: float = 0.0
+
+        self._active_camera_source: str = "demo"
+        self._active_camera_index: int | None = None
+        self._active_camera_quality: str | None = None
+        self._active_frame_dims: tuple[int, int] | None = None
+        self._last_good_frame_ts: float = 0.0
+        self._camera_cache: list[dict[str, Any]] = []
+        self._camera_cache_ts: float = 0.0
 
         self.pending_sos: dict[str, Any] | None = None
         self._sos_timer_thread: threading.Thread | None = None
@@ -327,23 +413,64 @@ class VisionEngine:
                 return None
             return self.latest_jpeg
 
+    def get_cameras(self, force_refresh: bool = False) -> list[dict[str, Any]]:
+        """Return connected cameras safely without colliding with the active capture handle."""
+        now = time.time()
+        if not force_refresh and self._camera_cache and (now - self._camera_cache_ts) < 30.0:
+            return list(self._camera_cache)
+
+        with self._lock:
+            active_idx = self._active_camera_index
+            active_qual = self._active_camera_quality
+        cams = list_connected_cameras(active_index=active_idx, active_quality=active_qual)
+        self._camera_cache = cams
+        self._camera_cache_ts = now
+        return list(cams)
+
     def test_camera_source(self, settings_override: dict[str, Any] | None = None) -> dict[str, Any]:
         settings = settings_override or self.db.get_settings()
+        cam_src = str(settings.get("cameraSource") or "demo")
         source = build_capture_source(settings)
         if source is None:
-            return {"ok": True, "source": "demo", "message": "Demo Room Simulator ready ✓"}
+            return {"ok": True, "source": "demo", "message": "Simulated Bedroom Feed ready ✓"}
 
-        if str(settings.get("cameraSource")) == "network":
-            os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp|fflags;nobuffer|flags;low_delay"
-        cap = cv2.VideoCapture(source)
-        try:
-            ok, frame = cap.read()
-            if not ok or frame is None:
-                return {"ok": False, "source": str(source), "message": "Could not read frame from camera."}
-            h, w = frame.shape[:2]
-            return {"ok": True, "source": str(source), "message": f"Connected ({w}x{h}) ✓"}
-        finally:
-            cap.release()
+        # If _run_loop is already streaming this exact camera cleanly, reuse live state
+        with self._lock:
+            same_active = (cam_src == self._active_camera_source)
+            recent_ok = (time.time() - self._last_good_frame_ts) < 2.5
+            dims = self._active_frame_dims
+
+        if same_active and recent_ok and dims:
+            return {"ok": True, "source": str(source), "message": f"Connected ({dims[0]}x{dims[1]}) ✓"}
+
+        # If _run_loop is switching to this camera now, give it up to 2.5s to warm up instead of fighting for handle
+        if same_active or (self._thread and self._thread.is_alive() and cam_src == self.db.get_settings().get("cameraSource")):
+            deadline = time.time() + 2.5
+            while time.time() < deadline:
+                time.sleep(0.15)
+                with self._lock:
+                    if cam_src == self._active_camera_source and (time.time() - self._last_good_frame_ts) < 1.5 and self._active_frame_dims:
+                        w, h = self._active_frame_dims
+                        return {"ok": True, "source": str(source), "message": f"Connected ({w}x{h}) ✓"}
+
+        with self._cap_lock:
+            cap = open_video_capture(source, is_network=(cam_src == "network"))
+            try:
+                if not cap.isOpened():
+                    return {"ok": False, "source": str(source), "message": "Could not open camera."}
+                ok = False
+                frame = None
+                for _ in range(10):
+                    ok, frame = cap.read()
+                    if ok and frame is not None:
+                        break
+                    time.sleep(0.08)
+                if not ok or frame is None:
+                    return {"ok": False, "source": str(source), "message": "Camera opened, but no video frames received yet."}
+                h, w = frame.shape[:2]
+                return {"ok": True, "source": str(source), "message": f"Connected ({w}x{h}) ✓"}
+            finally:
+                cap.release()
 
     def trigger_simulated_event(self, kind: str) -> dict[str, Any]:
         now_ts = time.time()
@@ -517,6 +644,7 @@ class VisionEngine:
         cap: cv2.VideoCapture | None = None
         active_source_key: str = ""
         prev_gray: np.ndarray | None = None
+        consecutive_failures = 0
 
         while not self._stop_event.is_set():
             loop_start = time.time()
@@ -530,39 +658,64 @@ class VisionEngine:
                     pass
 
             settings = self.db.get_settings()
+            cam_src = str(settings.get("cameraSource") or "demo")
             source = build_capture_source(settings)
-            source_key = f"{settings.get('cameraSource')}:{source}"
+            source_key = f"{cam_src}:{source}"
 
             if source_key != active_source_key:
-                if cap is not None:
-                    cap.release()
-                    cap = None
-                active_source_key = source_key
-                prev_gray = None
-                if source is not None:
-                    if str(settings.get("cameraSource")) == "network":
-                        os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = (
-                            "rtsp_transport;tcp|fflags;nobuffer|flags;low_delay"
-                        )
-                    cap = cv2.VideoCapture(source)
+                with self._cap_lock:
+                    if cap is not None:
+                        cap.release()
+                        cap = None
+                    active_source_key = source_key
+                    prev_gray = None
+                    consecutive_failures = 0
+                    with self._lock:
+                        self._active_camera_source = cam_src
+                        self._active_camera_index = source if isinstance(source, int) else None
+                        self._active_camera_quality = None
+                        self._active_frame_dims = None
+                    if source is not None:
+                        cap = open_video_capture(source, is_network=(cam_src == "network"))
+                        if cap.isOpened():
+                            w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
+                            h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
+                            fps_val = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
+                            with self._lock:
+                                self._active_camera_quality = _quality_label(w, h, fps_val)
 
             frame: np.ndarray | None = None
             if cap is not None:
                 ok, read_frame = cap.read()
                 if ok and read_frame is not None:
+                    consecutive_failures = 0
+                    rh, rw = read_frame.shape[:2]
+                    with self._lock:
+                        self._active_frame_dims = (rw, rh)
+                        self._last_good_frame_ts = time.time()
                     frame = cv2.resize(read_frame, (640, 360))
                 else:
-                    if str(settings.get("cameraSource")) == "test_video":
+                    if cam_src == "test_video":
                         cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-                    else:
+                        continue
+                    consecutive_failures += 1
+                    # Tolerate brief warm-up / Wi-Fi frame drops (~25 reads) before reconnecting
+                    if consecutive_failures < 25:
+                        time.sleep(0.06)
+                        continue
+                    with self._cap_lock:
                         cap.release()
                         cap = None
                         active_source_key = ""
-                        time.sleep(1.0)
-                        continue
+                    consecutive_failures = 0
+                    time.sleep(0.5)
+                    continue
             else:
                 too_dark_sim = settings.get("lighting") == "dark"
                 frame = render_demo_bedroom_frame(tick, intensity=0.06, too_dark=too_dark_sim)
+                with self._lock:
+                    self._active_frame_dims = (640, 360)
+                    self._last_good_frame_ts = time.time()
 
             tick += 1
             now_ts = time.time()

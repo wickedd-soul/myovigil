@@ -27,7 +27,7 @@ from .audio_monitor import list_connected_mics
 from .config import APP_VERSION, FRONTEND_DIST_DIR, RECORDINGS_DIR
 from .database import Database
 from .notifier import Notifier
-from .vision_engine import VisionEngine, list_connected_cameras
+from .vision_engine import VisionEngine
 
 
 class EventUpdateBody(BaseModel):
@@ -138,8 +138,8 @@ def create_app(db_path: Path | None = None, start_engine: bool = True) -> FastAP
         }
 
     @app.get("/api/devices/cameras")
-    def get_cameras() -> list[dict[str, Any]]:
-        cameras = list_connected_cameras()
+    def get_cameras(refresh: bool = False) -> list[dict[str, Any]]:
+        cameras = engine.get_cameras(force_refresh=refresh)
         cameras.append(
             {
                 "id": "network",
