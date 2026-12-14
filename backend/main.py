@@ -363,7 +363,8 @@ def create_app(db_path: Path | None = None, start_engine: bool = True) -> FastAP
             ws_manager.disconnect(websocket)
 
     if FRONTEND_DIST_DIR.exists():
-        assets_dir = FRONTEND_DIST_DIR / "assets"
+        dist_root = FRONTEND_DIST_DIR.resolve()
+        assets_dir = dist_root / "assets"
         if assets_dir.exists():
             app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
 
@@ -371,10 +372,14 @@ def create_app(db_path: Path | None = None, start_engine: bool = True) -> FastAP
         def serve_spa(full_path: str) -> FileResponse:
             if full_path.startswith("api/") or full_path == "video_feed":
                 raise HTTPException(status_code=404, detail="Not found")
-            candidate = FRONTEND_DIST_DIR / full_path
-            if full_path and candidate.is_file():
-                return FileResponse(str(candidate))
-            return FileResponse(str(FRONTEND_DIST_DIR / "index.html"))
+            rel_path = full_path.lstrip("/\\")
+            if rel_path:
+                candidate = (dist_root / rel_path).resolve()
+                if not candidate.is_relative_to(dist_root):
+                    raise HTTPException(status_code=404, detail="Not found")
+                if candidate.is_file():
+                    return FileResponse(str(candidate))
+            return FileResponse(str(dist_root / "index.html"))
 
     return app
 

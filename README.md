@@ -171,7 +171,7 @@ sleepwatch/
 │   ├── requirements.txt             # Python dependencies
 │   └── tests/
 │       ├── test_detector.py         # 7 unit tests for seizure/jerk detection, pose model, audio boost, IR dark, MP4 export
-│       └── test_api.py              # 6 integration tests for API, devices, DirectShow, WASAPI dB, alarm toggle
+│       └── test_api.py              # 7 integration tests for API, SPA traversal guard, DirectShow, WASAPI dB, alarm toggle
 ├── packaging/
 │   ├── build_windows.ps1            # One-command build pipeline (UI -> pytest -> PyInstaller -> Inno Setup)
 │   ├── installer.iss                # Inno Setup 6 script producing SleepWatch-Setup-0.2.0-alpha.exe
@@ -260,7 +260,7 @@ py -3.12 -m venv .venv
 ```powershell
 .\.venv\Scripts\python.exe -m pytest backend\tests -v
 ```
-All **13 automated tests** (`7` in `test_detector.py` and `6` in `test_api.py`) verify movement/FFT detection, offline PoseLandmarker initialization, brief vs. sustained discrimination, audio boost fusion, IR dark warnings, H.264 `.mp4` clip export, DirectShow parsing, WASAPI dB mic scaling, dose scheduling, local alarm toggles, and recordings purge.
+All **14 automated tests** (`7` in `test_detector.py` and `7` in `test_api.py`) verify movement/FFT detection, offline PoseLandmarker initialization, brief vs. sustained discrimination, audio boost fusion, IR dark warnings, H.264 `.mp4` clip export, DirectShow parsing, WASAPI dB mic scaling, dose scheduling, local alarm toggles, recordings purge, and SPA path-traversal blocking.
 
 ### 4. Frontend-Only Dev Mode
 ```powershell
@@ -282,6 +282,7 @@ Runs Vite at `http://localhost:5173`. If the Python backend is not running, the 
 ## Privacy, Ethics & Contributing
 
 - **100% Offline Patient Data:** All video/audio processing, SQLite databases (`data/`), and recorded clips (`recordings/`) remain strictly on the user's local device. Never commit real bedroom footage or patient data to Git/GitHub.
+- **Alpha Local Security Notes:** `serve_spa` confines static files strictly inside `frontend/dist`, and `desktop.py` binds a random localhost port. In headless port `8000` dev mode, mutating `POST` routes do not yet require an auth token, and optional Telegram/RTSP credentials are stored locally in plain-text SQLite (`sleepwatch.db`).
 - **Public/Simulated Data Only for Development:** Model calibration, unit tests, and community validation may only use publicly licensed datasets, synthetic canvas/video frames, or acted test footage.
 - **Open-Source Attribution:** Contributors agree that all code and ideas contributed to this repository remain open-source for life under **GNU AGPLv3** ([LICENSE](LICENSE)) with original author attribution (`Amrendra Kumar / wickedd-soul`) preserved.
 - **Collaborate / Get in Touch:** **[Open a GitHub Issue](https://github.com/wickedd-soul/sleepwatch/issues)** · **[work.amrendrakumar@gmail.com](mailto:work.amrendrakumar@gmail.com)** · **[Discord: ._lidocaine](https://discord.com/users/1354751811147403344)**

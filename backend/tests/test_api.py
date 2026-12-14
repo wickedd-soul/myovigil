@@ -151,3 +151,23 @@ def test_local_alarm_toggle_persists(tmp_path: Path) -> None:
         assert s1["localAlarmEnabled"] is False
         res = client.post("/api/sos/test").json()
         assert "muted" in res["detail"].lower()
+
+
+def test_spa_blocks_path_traversal(tmp_path: Path) -> None:
+    app = create_app(db_path=tmp_path / "test_spa.db", start_engine=False)
+    with TestClient(app) as client:
+        root = client.get("/")
+        assert root.status_code == 200
+        assert "SleepWatch" in root.text
+
+        # Normalized HTTP client requests must never leak repo files
+        for bad_path in ("/%2e%2e/%2e%2e/LICENSE", "/..%2f..%2fbackend/config.py", "/../../README.md"):
+            resp = client.get(bad_path)
+            assert "GNU AFFERO" not in resp.text
+            assert "APP_VERSION" not in resp.text
+
+        # Unnormalized server paths (e.g., curl --path-as-is / %2e%2e) must return 404
+        for raw_path in ("/..%5c..%5cLICENSE", "/..%2f..%2fREADME.md"):
+            resp = client.get(raw_path)
+            assert resp.status_code == 404
+            assert "GNU AFFERO" not in resp.text
