@@ -260,11 +260,11 @@ Runs Vite at `http://localhost:5173`. If the Python backend is not running, the 
 
 ---
 
-## Packaging & Release Roadmap (Next Steps)
+## Roadmap
 
-- [x] Freeze into a standalone Windows desktop distribution using `PyInstaller --onedir` + **Inno Setup** (`SleepWatch-Setup-1.0.0.exe` published under [GitHub Releases](https://github.com/wickedd-soul/sleepwatch/releases/latest)); macOS `.dmg` bundle planned next.
-- [ ] Apply for free open-source Authenticode code signing (e.g., **SignPath Foundation** via GitHub Actions) now that the repository is public under **GNU AGPLv3**, removing Windows "Unknown publisher" SmartScreen warnings.
-- [ ] Validate sensitivity and false-positive rejection against publicly licensed nocturnal video/pose datasets and feedback from neuroscience collaborators.
+- [x] **Windows Desktop Installer:** Standalone `SleepWatch-Setup-1.0.0.exe` published under [GitHub Releases](https://github.com/wickedd-soul/sleepwatch/releases/latest) (macOS `.dmg` planned next).
+- [ ] **Code-Signed Releases:** Set up open-source Authenticode signing (SignPath Foundation) under **GNU AGPLv3** to remove Windows SmartScreen warnings.
+- [ ] **Clinical & Dataset Validation:** Calibrate sensitivity and reduce false alarms using publicly licensed or ethics-approved nocturnal seizure and normal-sleep control datasets with medical & neuroscience collaborators.
 
 ---
 
