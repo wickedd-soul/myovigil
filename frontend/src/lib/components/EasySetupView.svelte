@@ -442,6 +442,10 @@
         Local alarms always run offline. Optionally enable Telegram here if you want to send emergency alerts to parents or caregivers.
       </p>
 
+      <div class="mt-3 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs leading-relaxed text-amber-200">
+        <strong>Caregiver Limitation:</strong> SleepWatch gives <strong>no alert</strong> if the camera unplugs, the PC sleeps or shuts down, or the app closes—caregivers must not assume the monitor is running when no alert arrives. Keep the computer plugged in with sleep/hibernation disabled.
+      </div>
+
       <div class="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-3">
         <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#18233c] px-4 py-3">
           <div>

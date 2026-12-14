@@ -259,6 +259,10 @@
           <span class="h-6 w-11 rounded-full bg-slate-700 transition peer-checked:bg-indigo-500 after:absolute after:top-0.5 after:left-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-5"></span>
         </label>
       </div>
+
+      <div class="mt-3.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-[11px] leading-relaxed text-amber-200">
+        <strong>No disconnect/shutdown alert:</strong> SleepWatch sends <strong>no</strong> warning if the camera, PC, or app stops working—caregivers should never assume monitoring is active just because no alert arrived. Keep your laptop plugged in with sleep mode disabled overnight.
+      </div>
     </section>
 
     <!-- Right Card: Last Night · Morning Review & Home Dose Scheduler -->

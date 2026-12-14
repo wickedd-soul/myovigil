@@ -24,7 +24,7 @@
 > Licensed and maintained **open-source for life** under **GNU AGPLv3** (see [`LICENSE`](LICENSE)) so no third party can turn this codebase into a closed-source paid app or proprietary SaaS service. Any fork, contribution, or derivative work must preserve original author attribution, keep all copyright notices intact, and remain open source under the same license terms.
 
 > **Medical & Safety Disclaimer:**  
-> SleepWatch is an **experimental sleep-movement logging, medication-adherence, and caregiver alerting aid** designed to help patients and neurologists review overnight events. **It is NOT a certified medical device**, has **not** received CDSCO or FDA clearance, cannot read brain electrical spikes (EEG), and cannot detect non-motor/absence seizures without visible movement or audible cues. Always treat clinician-prescribed medications and emergency medical protocols as primary care.
+> SleepWatch is an **experimental sleep-movement logging, medication-adherence, and caregiver alerting aid** designed to help patients and neurologists review overnight events. **It is NOT a certified medical device**, has **not** received CDSCO or FDA clearance, cannot read brain electrical spikes (EEG), and cannot detect non-motor/absence seizures without visible movement or audible cues. **Known Fail-Open Limitation:** Because SleepWatch runs locally with no cloud heartbeat, **it gives NO alert if the camera, PC, or app stops working**—caregivers must not assume silence means monitoring is running (keep the PC plugged in with OS sleep disabled). Always treat clinician-prescribed medications and emergency medical protocols as primary care.
 
 ---
 
