@@ -9,7 +9,24 @@
     formatTime12
   } from './lib/stores.js';
   import { playChime } from './lib/audio.js';
-  import { checkBackendHealth, postMonitorAction, syncEventReview } from './lib/api.js';
+  import {
+    fetchBootstrap,
+    postMonitorAction,
+    postSimulate,
+    postSosCancel,
+    postSosTrigger,
+    postSosTest,
+    syncEventReview,
+    syncRegimen,
+    createMedicationApi,
+    deleteMedicationApi,
+    toggleMedicationApi,
+    markMedicationDueApi,
+    syncCheckin,
+    syncSettings,
+    testCameraApi,
+    connectAlertsSocket
+  } from './lib/api.js';
 
   import Sidebar from './lib/components/Sidebar.svelte';
   import TonightView from './lib/components/TonightView.svelte';
@@ -32,15 +49,73 @@
 
   let watchInterval;
   let sosInterval;
+  let disconnectWs;
 
   onMount(() => {
-    checkBackendHealth();
+    (async () => {
+      const boot = await fetchBootstrap();
+      if (boot) {
+        appState.set({
+          events: boot.events || [],
+          regimen: boot.regimen || structuredClone(defaultState.regimen),
+          checkin: boot.checkin || structuredClone(defaultState.checkin),
+          settings: { ...defaultState.settings, ...(boot.settings || {}) }
+        });
+        isWatching = Boolean(boot.status?.isWatching);
+        watchSeconds = Number(boot.status?.elapsedSec || 0);
+        if (isWatching) {
+          watchInterval = setInterval(() => {
+            watchSeconds += 1;
+          }, 1000);
+        }
+        if (boot.status?.pendingSos) {
+          sosOpen = true;
+          sosRemaining = boot.status.pendingSos.remaining;
+        }
+        disconnectWs = connectAlertsSocket(handleSocketMessage);
+      }
+    })();
+
     return () => {
       clearInterval(watchInterval);
       clearInterval(sosInterval);
+      if (disconnectWs) disconnectWs();
       stopWebcam();
     };
   });
+
+  function handleSocketMessage(msg) {
+    if (msg.type === 'monitor_state') {
+      isWatching = Boolean(msg.isWatching);
+    } else if (msg.type === 'event_logged' && msg.event) {
+      upsertEvent(msg.event);
+      notify('New movement event saved with 30s pre-onset clip.');
+    } else if (msg.type === 'sos_countdown' && msg.sos) {
+      if (msg.event) upsertEvent(msg.event);
+      sosRemaining = msg.sos.remaining;
+      sosOpen = true;
+    } else if (msg.type === 'sos_tick' && msg.sos) {
+      sosRemaining = msg.sos.remaining;
+    } else if (msg.type === 'sos_canceled') {
+      if (msg.event) upsertEvent(msg.event);
+      sosOpen = false;
+      notify('SOS alert canceled cleanly — marked as false alarm.');
+    } else if (msg.type === 'sos_sent') {
+      if (msg.event) upsertEvent(msg.event);
+      sosOpen = false;
+      notify(`SOS alert dispatched (${msg.event?.sosText || 'Alarm Active'})!`);
+    }
+  }
+
+  function upsertEvent(ev) {
+    appState.update((s) => {
+      const exists = s.events.some((item) => item.id === ev.id);
+      return {
+        ...s,
+        events: exists ? s.events.map((item) => (item.id === ev.id ? ev : item)) : [ev, ...s.events]
+      };
+    });
+  }
 
   let unreviewedCount = $derived(
     $appState.events.filter((e) => e.status === 'unreviewed').length
@@ -62,6 +137,7 @@
     if (isWatching) {
       watchSeconds = 0;
       await postMonitorAction('start');
+      clearInterval(watchInterval);
       watchInterval = setInterval(() => {
         watchSeconds += 1;
       }, 1000);
@@ -81,6 +157,7 @@
       ...s,
       settings: { ...s.settings, ...patch }
     }));
+    syncSettings(patch);
   }
 
   function updateRegimen(patch) {
@@ -88,6 +165,7 @@
       ...s,
       regimen: { ...s.regimen, ...patch }
     }));
+    syncRegimen(patch);
   }
 
   function markEvent(id, newStatus) {
@@ -119,7 +197,26 @@
     notify('Note saved to clip.');
   }
 
-  function toggleMed(id) {
+  async function toggleMed(id) {
+    if ($backendStatus.connected) {
+      const updated = await toggleMedicationApi(id);
+      if (updated) {
+        appState.update((s) => ({
+          ...s,
+          regimen: {
+            ...s.regimen,
+            medications: s.regimen.medications.map((m) => (m.id === id ? updated : m))
+          }
+        }));
+        notify(
+          updated.status === 'taken'
+            ? `${updated.name} (${updated.dose}) marked taken.`
+            : `${updated.name} marked pending.`
+        );
+        return;
+      }
+    }
+
     let message = '';
     appState.update((s) => ({
       ...s,
@@ -136,21 +233,23 @@
     if (message) notify(message);
   }
 
-  function addMed(name, dose, time) {
+  async function addMed(name, dose, time) {
+    const created = $backendStatus.connected ? await createMedicationApi(name, dose, time) : null;
+    const med = created || { id: `med-${Date.now()}`, name, dose, time, status: 'upcoming' };
     appState.update((s) => ({
       ...s,
       regimen: {
         ...s.regimen,
-        medications: [
-          ...s.regimen.medications,
-          { id: `med-${Date.now()}`, name, dose, time, status: 'upcoming' }
-        ]
+        medications: [...s.regimen.medications, med]
       }
     }));
     notify(`Added ${name} (${dose}) at ${formatTime12(time)}.`);
   }
 
-  function removeMed(id) {
+  async function removeMed(id) {
+    if ($backendStatus.connected) {
+      await deleteMedicationApi(id);
+    }
     appState.update((s) => ({
       ...s,
       regimen: {
@@ -161,7 +260,19 @@
     notify('Medication removed from schedule.');
   }
 
-  function startSosCountdown() {
+  async function startSosCountdown() {
+    if ($backendStatus.connected) {
+      const res = await postSimulate('sustained');
+      if (res?.event) {
+        upsertEvent(res.event);
+        if (res.status?.pendingSos) {
+          sosRemaining = res.status.pendingSos.remaining;
+          sosOpen = true;
+        }
+        return;
+      }
+    }
+
     sosRemaining = Number($appState.settings.cancelWindow) || 15;
     sosOpen = true;
     playChime($appState.settings.alarmVolume, true);
@@ -178,32 +289,34 @@
     }, 1000);
   }
 
-  function finishSos(canceled) {
+  async function finishSos(canceled) {
     clearInterval(sosInterval);
+    if ($backendStatus.connected) {
+      const res = canceled ? await postSosCancel() : await postSosTrigger();
+      if (res?.event) upsertEvent(res.event);
+      sosOpen = false;
+      notify(canceled ? 'SOS alert canceled cleanly.' : 'SOS alert triggered.');
+      return;
+    }
+
     sosOpen = false;
     const now = new Date();
     const timeLabel = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     const contact = $appState.settings.contactName;
     const elapsed = (Number($appState.settings.cancelWindow) || 15) - sosRemaining;
 
-    appState.update((s) => ({
-      ...s,
-      events: [
-        {
-          id: `evt-${Date.now()}`,
-          type: 'sustained',
-          badgeText: 'Sustained Motor Movement + Audio Cue',
-          dateLabel: 'Today (Demo)',
-          timeLabel,
-          durationSec: 26,
-          sosText: canceled ? `Canceled (${elapsed}s)` : `SOS Sent to ${contact}`,
-          status: canceled ? 'false_alarm' : 'unreviewed',
-          note: canceled ? 'Canceled during awake check.' : 'Simulated SOS clip + Telegram alert.',
-          daysAgo: 0
-        },
-        ...s.events
-      ]
-    }));
+    upsertEvent({
+      id: `evt-${Date.now()}`,
+      type: 'sustained',
+      badgeText: 'Sustained Motor Movement + Audio Cue',
+      dateLabel: 'Today (Demo)',
+      timeLabel,
+      durationSec: 26,
+      sosText: canceled ? `Canceled (${elapsed}s)` : `SOS Sent to ${contact}`,
+      status: canceled ? 'false_alarm' : 'unreviewed',
+      note: canceled ? 'Canceled during awake check.' : 'Simulated SOS clip + Telegram alert.',
+      daysAgo: 0
+    });
 
     notify(
       canceled
@@ -212,37 +325,45 @@
     );
   }
 
-  function simulateJerk() {
+  async function simulateJerk() {
+    if ($backendStatus.connected) {
+      const res = await postSimulate('jerk');
+      if (res?.event) {
+        upsertEvent(res.event);
+        notify('Brief sudden jerk logged with MP4 clip (no SOS triggered).');
+        return;
+      }
+    }
+
     const now = new Date();
     const timeLabel = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    appState.update((s) => ({
-      ...s,
-      events: [
-        {
-          id: `evt-${Date.now()}`,
-          type: 'jerk',
-          badgeText: 'Brief Sudden Jerk (Silent Log)',
-          dateLabel: 'Today (Demo)',
-          timeLabel,
-          durationSec: 2,
-          sosText: s.settings.jmeSilent ? 'Logged silently' : 'Gentle log ping',
-          status: 'unreviewed',
-          note: '',
-          daysAgo: 0
-        },
-        ...s.events
-      ]
-    }));
+    upsertEvent({
+      id: `evt-${Date.now()}`,
+      type: 'jerk',
+      badgeText: 'Brief Sudden Jerk (Silent Log)',
+      dateLabel: 'Today (Demo)',
+      timeLabel,
+      durationSec: 2,
+      sosText: $appState.settings.jmeSilent ? 'Logged silently' : 'Gentle log ping',
+      status: 'unreviewed',
+      note: '',
+      daysAgo: 0
+    });
     notify('Brief sudden jerk logged silently into Morning Review (no SOS triggered).');
   }
 
-  function simulateDoseDue() {
+  async function simulateDoseDue() {
     const meds = $appState.regimen.medications;
     if (meds.length === 0) {
       notify('Add a prescribed medicine in Easy Setup first.');
       return;
     }
     const target = meds.find((m) => m.status !== 'due') || meds[0];
+    if ($backendStatus.connected) {
+      await markMedicationDueApi(target.id);
+    } else {
+      playChime($appState.settings.alarmVolume, false);
+    }
     appState.update((s) => ({
       ...s,
       regimen: {
@@ -252,11 +373,17 @@
         )
       }
     }));
-    playChime($appState.settings.alarmVolume, false);
     notify(`Dose Reminder: ${target.name} (${target.dose}) scheduled for ${formatTime12(target.time)} is due now!`);
   }
 
   async function testCameraConnection() {
+    if ($backendStatus.connected && $appState.settings.cameraType !== 'webcam') {
+      const res = await testCameraApi($appState.settings);
+      if (res) {
+        notify(res.message);
+        return res.message;
+      }
+    }
     if ($appState.settings.cameraType === 'webcam') {
       if (!navigator.mediaDevices?.getUserMedia) {
         return 'Browser webcam API unavailable here.';
@@ -329,13 +456,16 @@
           onMarkEvent={markEvent}
           onToggleMed={toggleMed}
           onUpdateSleep={(hrs) => {
+            const clamped = Math.max(0, Math.min(16, hrs || 0));
             appState.update((s) => ({
               ...s,
-              checkin: { ...s.checkin, actualSleepHours: Math.max(0, Math.min(16, hrs || 0)) }
+              checkin: { ...s.checkin, actualSleepHours: clamped }
             }));
+            syncCheckin({ actualSleepHours: clamped });
           }}
           onSetGroggy={(val) => {
             appState.update((s) => ({ ...s, checkin: { ...s.checkin, groggy: val } }));
+            syncCheckin({ groggy: val });
           }}
           onToggleNightDim={(val) => updateSettings({ nightDim: val })}
           onSimSeizure={startSosCountdown}
@@ -361,8 +491,18 @@
           onUpdateSettings={updateSettings}
           onUpdateRegimen={updateRegimen}
           onTestCamera={testCameraConnection}
-          onTestAlarm={() => playChime($appState.settings.alarmVolume, true)}
-          onTestTelegram={() => notify(`Test Telegram SOS preview sent to ${$appState.settings.contactName}`)}
+          onTestAlarm={() => {
+            if ($backendStatus.connected) postSosTest();
+            else playChime($appState.settings.alarmVolume, true);
+          }}
+          onTestTelegram={async () => {
+            if ($backendStatus.connected) {
+              const res = await postSosTest();
+              notify(res?.detail || 'Test SOS executed.');
+            } else {
+              notify(`Test Telegram SOS preview sent to ${$appState.settings.contactName}`);
+            }
+          }}
           onAddMed={addMed}
           onRemoveMed={removeMed}
           onResetDemo={resetDemoData}

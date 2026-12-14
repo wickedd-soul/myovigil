@@ -114,57 +114,55 @@
         <span>{dueCount > 0 ? `${dueCount} Dose Due!` : `Meds On Track (${takenCount}/${meds.length})`}</span>
       </button>
 
-      <!-- Discreet Demo Simulator Menu (keeps main card clean like mockup) -->
-      {#if !backendLive}
-        <div class="relative">
-          <button
-            type="button"
-            onclick={() => (simMenuOpen = !simMenuOpen)}
-            class="inline-flex items-center gap-1.5 rounded-full border border-indigo-500/35 bg-indigo-500/10 px-3 py-1.5 text-xs font-medium text-indigo-200 transition hover:bg-indigo-500/20"
-          >
-            <Sparkles class="h-3.5 w-3.5" />
-            <span>Demo Simulator</span>
-            <ChevronDown class="h-3.5 w-3.5" />
-          </button>
+      <!-- Discreet Simulator Menu (works in both Local Preview & Python Engine modes) -->
+      <div class="relative">
+        <button
+          type="button"
+          onclick={() => (simMenuOpen = !simMenuOpen)}
+          class="inline-flex items-center gap-1.5 rounded-full border border-indigo-500/35 bg-indigo-500/10 px-3 py-1.5 text-xs font-medium text-indigo-200 transition hover:bg-indigo-500/20"
+        >
+          <Sparkles class="h-3.5 w-3.5" />
+          <span>{backendLive ? 'Test Events' : 'Demo Simulator'}</span>
+          <ChevronDown class="h-3.5 w-3.5" />
+        </button>
 
-          {#if simMenuOpen}
-            <div class="absolute right-0 z-30 mt-2 w-60 rounded-xl border border-slate-700 bg-[#131c31] p-1.5 shadow-2xl">
-              <button
-                type="button"
-                onclick={() => { simMenuOpen = false; onSimSeizure(); }}
-                class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-amber-200 hover:bg-amber-500/10"
-              >
-                <span>Simulate Sustained Seizure</span>
-                <span class="text-[10px] text-amber-400">SOS</span>
-              </button>
-              <button
-                type="button"
-                onclick={() => { simMenuOpen = false; onSimJerk(); }}
-                class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-indigo-200 hover:bg-indigo-500/10"
-              >
-                <span>Simulate Brief JME Jerk</span>
-                <span class="text-[10px] text-indigo-400">Silent</span>
-              </button>
-              <button
-                type="button"
-                onclick={() => { simMenuOpen = false; onSimDoseDue(); }}
-                class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-amber-200 hover:bg-amber-500/10"
-              >
-                <span>Simulate Dose Due Reminder</span>
-                <span class="text-[10px] text-amber-400">Chime</span>
-              </button>
-              <button
-                type="button"
-                onclick={() => { simMenuOpen = false; onPreviewDim(); }}
-                class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-slate-200 hover:bg-white/5"
-              >
-                <span>Preview Night Dim Screen</span>
-                <span class="text-[10px] text-slate-400">UI</span>
-              </button>
-            </div>
-          {/if}
-        </div>
-      {/if}
+        {#if simMenuOpen}
+          <div class="absolute right-0 z-30 mt-2 w-60 rounded-xl border border-slate-700 bg-[#131c31] p-1.5 shadow-2xl">
+            <button
+              type="button"
+              onclick={() => { simMenuOpen = false; onSimSeizure(); }}
+              class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-amber-200 hover:bg-amber-500/10"
+            >
+              <span>Simulate Sustained Seizure</span>
+              <span class="text-[10px] text-amber-400">SOS</span>
+            </button>
+            <button
+              type="button"
+              onclick={() => { simMenuOpen = false; onSimJerk(); }}
+              class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-indigo-200 hover:bg-indigo-500/10"
+            >
+              <span>Simulate Brief JME Jerk</span>
+              <span class="text-[10px] text-indigo-400">Silent</span>
+            </button>
+            <button
+              type="button"
+              onclick={() => { simMenuOpen = false; onSimDoseDue(); }}
+              class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-amber-200 hover:bg-amber-500/10"
+            >
+              <span>Simulate Dose Due Reminder</span>
+              <span class="text-[10px] text-amber-400">Chime</span>
+            </button>
+            <button
+              type="button"
+              onclick={() => { simMenuOpen = false; onPreviewDim(); }}
+              class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-slate-200 hover:bg-white/5"
+            >
+              <span>Preview Night Dim Screen</span>
+              <span class="text-[10px] text-slate-400">UI</span>
+            </button>
+          </div>
+        {/if}
+      </div>
     </div>
   </header>
 
@@ -232,7 +230,9 @@
       <div class="mb-4 flex items-start justify-between gap-3">
         <div>
           <h2 class="text-base font-semibold text-slate-50">Last Night · Morning Review</h2>
-          <p class="text-xs text-slate-400">Monitored 11:15 PM – 6:47 AM · {todayEventsCount} Events Flagged</p>
+          <p class="text-xs text-slate-400">
+            Monitored 11:15 PM – 6:47 AM · {todayEventsCount} {todayEventsCount === 1 ? 'Event' : 'Events'} Flagged
+          </p>
         </div>
         <button type="button" onclick={onJumpReview} class="text-xs font-medium text-indigo-300 hover:underline">
           See all →

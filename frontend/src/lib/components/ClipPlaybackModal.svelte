@@ -57,32 +57,40 @@
         </button>
       </div>
 
-      <div class="relative">
-        <BedroomPreview {motionLevel} compact={true} />
-        <div class="pointer-events-none absolute top-2.5 left-2.5 rounded bg-black/70 px-2.5 py-1 font-mono text-[11px] text-slate-200">
-          REC {eventItem.dateLabel} · {eventItem.timeLabel} · {curSec < 10 ? 'PRE-ONSET (-30s)' : 'EVENT CAPTURED'}
+      {#if eventItem.clipUrl}
+        <div class="overflow-hidden rounded-xl border border-slate-700 bg-black">
+          <video src={eventItem.clipUrl} controls autoplay playsinline class="aspect-video w-full">
+            <track kind="captions" />
+          </video>
         </div>
-      </div>
+      {:else}
+        <div class="relative">
+          <BedroomPreview {motionLevel} compact={true} />
+          <div class="pointer-events-none absolute top-2.5 left-2.5 rounded bg-black/70 px-2.5 py-1 font-mono text-[11px] text-slate-200">
+            REC {eventItem.dateLabel} · {eventItem.timeLabel} · {curSec < 10 ? 'PRE-ONSET (-30s)' : 'EVENT CAPTURED'}
+          </div>
+        </div>
 
-      <div class="mt-3 flex items-center gap-3">
-        <button
-          type="button"
-          onclick={() => (playing = !playing)}
-          class="rounded-lg border border-slate-700 bg-[#18233c] px-3 py-1.5 text-xs font-medium text-slate-100"
-        >
-          {playing ? 'Pause' : 'Play'}
-        </button>
-        <input
-          type="range"
-          min="0"
-          max="100"
-          bind:value={progress}
-          class="flex-1 accent-indigo-500"
-        />
-        <span class="font-mono text-xs text-slate-400">
-          00:{String(curSec).padStart(2, '0')} / 00:{String(totalSec).padStart(2, '0')}
-        </span>
-      </div>
+        <div class="mt-3 flex items-center gap-3">
+          <button
+            type="button"
+            onclick={() => (playing = !playing)}
+            class="rounded-lg border border-slate-700 bg-[#18233c] px-3 py-1.5 text-xs font-medium text-slate-100"
+          >
+            {playing ? 'Pause' : 'Play'}
+          </button>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            bind:value={progress}
+            class="flex-1 accent-indigo-500"
+          />
+          <span class="font-mono text-xs text-slate-400">
+            00:{String(curSec).padStart(2, '0')} / 00:{String(totalSec).padStart(2, '0')}
+          </span>
+        </div>
+      {/if}
 
       <div class="mt-4 space-y-3 border-t border-slate-800 pt-3.5">
         <div class="flex gap-2.5">

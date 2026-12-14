@@ -1,43 +1,194 @@
 import { backendStatus } from './stores.js';
 
-/**
- * Probes the local FastAPI backend (/api/health).
- * Falls back cleanly to Local Preview Mode when running frontend standalone.
- */
-export async function checkBackendHealth() {
+async function apiJson(url, options = {}) {
+  const res = await fetch(url, {
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    ...options
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function fetchBootstrap() {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 1200);
-    const res = await fetch('/api/health', { signal: controller.signal });
+    const timer = setTimeout(() => controller.abort(), 1500);
+    const res = await fetch('/api/bootstrap', { signal: controller.signal });
     clearTimeout(timer);
     if (res.ok) {
       backendStatus.set({ connected: true, mode: 'Python Engine Connected' });
-      return true;
+      return await res.json();
     }
   } catch {
-    // Backend not running yet; stay in local preview mode
+    // Standalone frontend preview mode
   }
   backendStatus.set({ connected: false, mode: 'Local Preview Mode' });
-  return false;
+  return null;
 }
 
 export async function postMonitorAction(action) {
   try {
-    const res = await fetch(`/api/monitor/${action}`, { method: 'POST' });
-    return res.ok;
+    return await apiJson(`/api/monitor/${action}`, { method: 'POST' });
   } catch {
-    return false;
+    return null;
+  }
+}
+
+export async function postSimulate(kind) {
+  try {
+    return await apiJson('/api/monitor/simulate', {
+      method: 'POST',
+      body: JSON.stringify({ kind })
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function postSosCancel() {
+  try {
+    return await apiJson('/api/sos/cancel', { method: 'POST' });
+  } catch {
+    return null;
+  }
+}
+
+export async function postSosTrigger() {
+  try {
+    return await apiJson('/api/sos/trigger', { method: 'POST' });
+  } catch {
+    return null;
+  }
+}
+
+export async function postSosTest() {
+  try {
+    return await apiJson('/api/sos/test', { method: 'POST' });
+  } catch {
+    return null;
   }
 }
 
 export async function syncEventReview(id, payload) {
   try {
-    await fetch(`/api/events/${encodeURIComponent(id)}`, {
+    return await apiJson(`/api/events/${encodeURIComponent(id)}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
   } catch {
-    // Local preview mode already persisted to localStorage
+    return null;
   }
+}
+
+export async function syncRegimen(patch) {
+  try {
+    return await apiJson('/api/regimen', {
+      method: 'PUT',
+      body: JSON.stringify(patch)
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function createMedicationApi(name, dose, time) {
+  try {
+    return await apiJson('/api/regimen/meds', {
+      method: 'POST',
+      body: JSON.stringify({ name, dose, time })
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteMedicationApi(id) {
+  try {
+    return await apiJson(`/api/regimen/meds/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  } catch {
+    return null;
+  }
+}
+
+export async function toggleMedicationApi(id) {
+  try {
+    return await apiJson(`/api/regimen/meds/${encodeURIComponent(id)}/toggle`, { method: 'POST' });
+  } catch {
+    return null;
+  }
+}
+
+export async function markMedicationDueApi(id) {
+  try {
+    return await apiJson(`/api/regimen/meds/${encodeURIComponent(id)}/due`, { method: 'POST' });
+  } catch {
+    return null;
+  }
+}
+
+export async function syncCheckin(payload) {
+  try {
+    return await apiJson('/api/checkin', {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function syncSettings(patch) {
+  try {
+    return await apiJson('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify(patch)
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function testCameraApi(patch) {
+  try {
+    return await apiJson('/api/camera/test', {
+      method: 'POST',
+      body: JSON.stringify(patch || {})
+    });
+  } catch {
+    return null;
+  }
+}
+
+export function connectAlertsSocket(onMessage) {
+  let ws;
+  let closed = false;
+  let retryTimer;
+
+  function connect() {
+    if (closed) return;
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    ws = new WebSocket(`${proto}//${window.location.host}/ws/alerts`);
+    ws.onmessage = (evt) => {
+      try {
+        const data = JSON.parse(evt.data);
+        onMessage(data);
+      } catch {
+        // Ignore malformed frames
+      }
+    };
+    ws.onclose = () => {
+      if (!closed) {
+        retryTimer = setTimeout(connect, 3000);
+      }
+    };
+  }
+
+  connect();
+  return () => {
+    closed = true;
+    clearTimeout(retryTimer);
+    if (ws) ws.close();
+  };
 }

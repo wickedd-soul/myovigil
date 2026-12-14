@@ -22,20 +22,34 @@
 
 ## Architecture
 
-- **`frontend/`**: Lightweight **Svelte + Vite + Tailwind CSS** desktop dashboard (designed to run inside native OS WebView via `pywebview` on Windows & macOS, with zero Chromium/Electron bloat).
-- **`backend/`** *(upcoming)*: **Python + FastAPI + OpenCV + MediaPipe Pose + SQLite** local vision/audio pipeline with a 30-second pre-onset ring buffer.
+- **`frontend/`**: Lightweight **Svelte + Vite + Tailwind CSS** desktop dashboard (designed to run inside native OS WebView or local browser, with zero Chromium/Electron bloat).
+- **`backend/`**: **Python + FastAPI + OpenCV + MediaPipe Pose + NumPy/SciPy + SQLite** local vision/audio pipeline with a memory-bounded 30-second JPEG rolling ring buffer and H.264 `.mp4` clip export.
 
-## Development (Frontend)
+## Quick Start (Full Stack)
 
-```bash
+### 1. Build Frontend
+```powershell
 cd frontend
-npm install
-npm run dev
+npm.cmd install
+npm.cmd run build
 ```
 
-When the Python backend is not running yet, the frontend automatically operates in **Local Preview Mode** (`localStorage` + interactive room/clip simulation + optional live browser webcam preview).
+### 2. Install & Run Python Backend
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+Then open `http://127.0.0.1:8000/` in your browser.
+
+### 3. Run Automated Backend Tests
+```powershell
+.\.venv\Scripts\python.exe -m pytest backend\tests -v
+```
+
+*(During frontend-only UI development, `npm.cmd run dev` inside `frontend/` runs Vite at `http://localhost:5173` and automatically falls back to Local Preview Mode when the Python engine is stopped.)*
 
 ## Privacy & Data Policy
 
-- **100% Offline Patient Data:** All video/audio processing and recordings remain strictly on the user’s local device. Never commit real bedroom footage or patient data to Git/GitHub.
+- **100% Offline Patient Data:** All video/audio processing, SQLite databases (`data/`), and recorded clips (`recordings/`) remain strictly on the user’s local device. Never commit real bedroom footage or patient data to Git/GitHub.
 - **Public/Simulated Training Data Only:** Model tuning and validation use only publicly licensed datasets or acted/simulated test clips.
