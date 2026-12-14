@@ -16,7 +16,8 @@
 > *(Note: This first public pre-trained release is not yet code-signed, so Windows SmartScreen may show **"More info" -> "Run anyway"** until open-source code signing is connected.)*
 
 > **IMPORTANT NOTICE — NO CLINICAL DATASETS OR SEIZURE CLIPS YET (SEEKING CONTRIBUTORS):**  
-> **This project currently has NO real nocturnal seizure datasets or clinical seizure video clips; detection right now uses deterministic motion/FFT and audio heuristics calibrated only on synthetic test signals. We are actively looking for contributors (neuroscience students, researchers, clinicians, and ML engineers) to help gather publicly licensed or ethics-approved clinical/acted seizure clips and normal-sleep control datasets so we can train and validate our detection model efficiently—while keeping all user data 100% offline under GNU AGPLv3.**
+> **This project currently has NO real nocturnal seizure datasets or clinical seizure video clips; detection right now uses deterministic motion/FFT and audio heuristics calibrated only on synthetic test signals. We are actively looking for contributors (neuroscience students, researchers, clinicians, and ML engineers) to help gather publicly licensed or ethics-approved clinical/acted seizure clips and normal-sleep control datasets so we can train and validate our detection model efficiently—while keeping all user data 100% offline under GNU AGPLv3.**  
+> **Want to collaborate or share dataset leads?** **[Open a GitHub Issue](https://github.com/wickedd-soul/sleepwatch/issues)** · **[Email: work.amrendrakumar@gmail.com](mailto:work.amrendrakumar@gmail.com)** · **[Discord: ._lidocaine](https://discord.com/channels/@me)**
 
 > **Copyright & Attribution Notice:**  
 > `Copyright (c) 2026 Amrendra Kumar (wickedd-soul).`  
@@ -87,7 +88,7 @@ Built the complete local Python backend (`backend/`) and connected the Svelte da
   - `checkins` (daily actual sleep hours and morning grogginess check-in)
   - `events` (timestamped episodes, duration, peak Hz, motion/audio scores, clip filenames, review status, user notes, algorithm version)
 - **Deterministic Multimodal Seizure & Jerk Analyzer (`backend/detector.py`):**
-  - `PoseExtractor`: Optional **MediaPipe Pose** (`model_complexity=0`) tracking 10 key upper/lower body joints (shoulders, elbows, wrists, hips, knees) using the **80th percentile displacement** so single-limb focal movement isn't diluted by a still torso.
+  - `PoseExtractor`: Optional **MediaPipe Pose** (`model_complexity=0`) tracking 10 key upper/lower body joints (shoulders, elbows, wrists, hips, knees) using the **80th percentile displacement** so single-limb focal movement isn't diluted by a still torso. *(Note: On newer MediaPipe builds such as `1.4.0` without legacy `mp.solutions.pose`, `PoseExtractor` degrades gracefully and `/api/status` reports `"poseAvailable": false`, relying automatically on optical `absdiff` motion + FFT + audio fusion.)*
   - `SeizureMotionDetector`: Blends Pose velocity with optical `absdiff` frame motion (handles blankets/occlusions), applies a **Hanning-windowed FFT** over `1.5–6.0 Hz` to detect sustained rhythmic convulsions (`>= 10s`, `cooldown=8s`, `hangover=0.75s`), tracks brief `< 4s` transients as `jerk` logs (`0.05s–4.0s` above `0.42` spike threshold), fuses bedside audio (`+0.25 * audio` boost above `0.35` threshold), and detects low-light conditions (`brightness < 18.0` on non-IR feeds).
 - **Memory-Bounded 30s Ring Buffer & H.264 Exporter (`backend/ring_buffer.py`):**
   - Buffers 30 seconds of JPEG-compressed frames at 15 FPS (~20–40 MB RAM instead of gigabytes of raw arrays).
@@ -151,15 +152,16 @@ Yesterday's foundation release established the application shell, visual languag
 
 ```text
 sleepwatch/
-├── desktop.py                       # Native pywebview desktop launcher (auto free port)
+├── LICENSE                          # GNU Affero General Public License v3.0 (GNU AGPLv3)
 ├── README.md                        # Project overview, architecture, API docs, v0.1 & v1.0 changelog
-├── .gitignore                       # Excludes .venv, node_modules, data/, recordings/, secrets
+├── .gitignore                       # Excludes .venv, node_modules, build/, dist/, data/, recordings/, secrets
+├── desktop.py                       # Native pywebview desktop launcher (auto free port + GUI log guard)
 ├── backend/
 │   ├── __init__.py
 │   ├── config.py                    # App metadata, frozen PyInstaller & OS user-data path helpers
 │   ├── main.py                      # FastAPI routes, MJPEG /video_feed, WebSocket /ws/alerts, SPA host
 │   ├── vision_engine.py             # Threaded camera capture, DirectShow/AVFoundation probing, SOS & dose loop
-│   ├── detector.py                  # MediaPipe PoseExtractor + 1.5–6 Hz FFT SeizureMotionDetector
+│   ├── detector.py                  # Optional MediaPipe PoseExtractor + 1.5–6 Hz FFT SeizureMotionDetector
 │   ├── audio_monitor.py             # WASAPI mic enumeration + logarithmic dBFS BedsideAudioMonitor
 │   ├── ring_buffer.py               # 30s JPEG rolling buffer + H.264 MP4 clip writer (imageio-ffmpeg)
 │   ├── database.py                  # Thread-safe SQLite wrapper (events, medications, checkins, settings)
@@ -168,6 +170,13 @@ sleepwatch/
 │   └── tests/
 │       ├── test_detector.py         # 6 unit tests for seizure/jerk detection, audio boost, IR dark, MP4 export
 │       └── test_api.py              # 6 integration tests for API, devices, DirectShow, WASAPI dB, alarm toggle
+├── packaging/
+│   ├── build_windows.ps1            # One-command build pipeline (UI -> pytest -> PyInstaller -> Inno Setup)
+│   ├── installer.iss                # Inno Setup 6 script producing SleepWatch-Setup-1.0.0.exe
+│   ├── make_icon.py                 # Generates multi-resolution Windows .ico badge
+│   ├── requirements-build.txt       # Build-only tools (pyinstaller, pillow)
+│   ├── sleepwatch.ico               # Application icon
+│   └── sleepwatch.spec              # PyInstaller --onedir bundle specification
 └── frontend/
     ├── index.html
     ├── package.json
@@ -273,3 +282,4 @@ Runs Vite at `http://localhost:5173`. If the Python backend is not running, the 
 - **100% Offline Patient Data:** All video/audio processing, SQLite databases (`data/`), and recorded clips (`recordings/`) remain strictly on the user's local device. Never commit real bedroom footage or patient data to Git/GitHub.
 - **Public/Simulated Data Only for Development:** Model calibration, unit tests, and community validation may only use publicly licensed datasets, synthetic canvas/video frames, or acted test footage.
 - **Open-Source Attribution:** Contributors agree that all code and ideas contributed to this repository remain open-source for life under **GNU AGPLv3** ([LICENSE](LICENSE)) with original author attribution (`Amrendra Kumar / wickedd-soul`) preserved.
+- **Collaborate / Get in Touch:** **[Open a GitHub Issue](https://github.com/wickedd-soul/sleepwatch/issues)** · **[work.amrendrakumar@gmail.com](mailto:work.amrendrakumar@gmail.com)** · **[Discord: ._lidocaine](https://discord.com/channels/@me)**
