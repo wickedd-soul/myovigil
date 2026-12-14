@@ -11,6 +11,10 @@
 
 # SleepWatch v1.0 — Offline Nocturnal Seizure, Convulsion & Adherence Monitor
 
+> **Download for Windows (No Python or Coding Setup Required):**  
+> Grab **`SleepWatch-Setup-1.0.0.exe`** from **[GitHub Releases](https://github.com/wickedd-soul/sleepwatch/releases/latest)** (`v1.0.0`, 140.58 MB).  
+> *(Note: This first public pre-trained release is not yet code-signed, so Windows SmartScreen may show **"More info" -> "Run anyway"** until open-source code signing is connected.)*
+
 > **IMPORTANT NOTICE — NO CLINICAL DATASETS OR SEIZURE CLIPS YET (SEEKING CONTRIBUTORS):**  
 > **This project currently has NO real nocturnal seizure datasets or clinical seizure video clips; detection right now uses deterministic motion/FFT and audio heuristics calibrated only on synthetic test signals. We are actively looking for contributors (neuroscience students, researchers, clinicians, and ML engineers) to help gather publicly licensed or ethics-approved clinical/acted seizure clips and normal-sleep control datasets so we can train and validate our detection model efficiently—while keeping all user data 100% offline under GNU AGPLv3.**
 
@@ -258,8 +262,8 @@ Runs Vite at `http://localhost:5173`. If the Python backend is not running, the 
 
 ## Packaging & Release Roadmap (Next Steps)
 
-- [ ] Freeze into a standalone Windows desktop distribution using `PyInstaller --onedir` + **Inno Setup** (`SleepWatch-Setup.exe`) and macOS `.dmg` bundle so end users install and run SleepWatch with zero Python setup.
-- [ ] Apply for free open-source Authenticode code signing (e.g., **SignPath Foundation** via GitHub Actions) once the repository is transitioned from private staging to public **GNU AGPLv3** release, removing Windows "Unknown publisher" SmartScreen warnings.
+- [x] Freeze into a standalone Windows desktop distribution using `PyInstaller --onedir` + **Inno Setup** (`SleepWatch-Setup-1.0.0.exe` published under [GitHub Releases](https://github.com/wickedd-soul/sleepwatch/releases/latest)); macOS `.dmg` bundle planned next.
+- [ ] Apply for free open-source Authenticode code signing (e.g., **SignPath Foundation** via GitHub Actions) now that the repository is public under **GNU AGPLv3**, removing Windows "Unknown publisher" SmartScreen warnings.
 - [ ] Validate sensitivity and false-positive rejection against publicly licensed nocturnal video/pose datasets and feedback from neuroscience collaborators.
 
 ---
