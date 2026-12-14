@@ -2,58 +2,267 @@
   COPYRIGHT NOTICE
   Copyright (c) 2026 Amrendra Kumar (GitHub: wickedd-soul). All rights reserved.
 
-  This repository is currently a private build ahead of its public open-source release
-  (planned under GNU GPLv3 / AGPLv3 so derivative works remain open-source for life).
+  This repository is prepared for open-source release under GNU GPLv3 / AGPLv3 so
+  derivative works remain open-source for life.
   No part of this codebase may be redistributed, re-uploaded with attribution removed,
   or commercialized in closed-source form without explicit written permission from the author.
   All contributors must retain this copyright header and follow the offline-privacy rules below.
 -->
 
-# SleepWatch — Offline Nocturnal Seizure, Convulsion & Adherence Monitor
+# SleepWatch v1.0 — Offline Nocturnal Seizure, Convulsion & Adherence Monitor
 
 > **Copyright & Attribution Notice:**  
 > `Copyright (c) 2026 Amrendra Kumar (wickedd-soul).`  
-> Planned to be released and maintained **open-source for life** (GNU GPLv3 / AGPLv3) so no third party can turn this codebase into a closed-source paid product. Any fork, contribution, or derivative work must preserve original author attribution, keep all copyright notices intact, and remain open source under the same license terms.
+> Intended to be released and maintained **open-source for life** (GNU GPLv3 / AGPLv3) so no third party can turn this codebase into a closed-source paid product. Any fork, contribution, or derivative work must preserve original author attribution, keep all copyright notices intact, and remain open source under the same license terms.
 
 > **Medical & Safety Disclaimer:**  
-> SleepWatch is an **experimental sleep-movement logging, medication-adherence, and caregiver alerting aid** designed to help patients and neurologists review overnight events. **It is NOT a certified medical device**, has **not** received CDSCO or FDA clearance, cannot read brain electrical spikes (EEG), and cannot detect non-motor/absence seizures without visible movement or audible cues.
+> SleepWatch is an **experimental sleep-movement logging, medication-adherence, and caregiver alerting aid** designed to help patients and neurologists review overnight events. **It is NOT a certified medical device**, has **not** received CDSCO or FDA clearance, cannot read brain electrical spikes (EEG), and cannot detect non-motor/absence seizures without visible movement or audible cues. Always treat clinician-prescribed medications and emergency medical protocols as primary care.
 
 ---
 
-## Architecture
+## Why SleepWatch?
 
-- **`frontend/`**: Lightweight **Svelte + Vite + Tailwind CSS** desktop dashboard (designed to run inside native OS WebView or local browser, with zero Chromium/Electron bloat).
-- **`backend/`**: **Python + FastAPI + OpenCV + MediaPipe Pose + NumPy/SciPy + SQLite** local vision/audio pipeline with a memory-bounded 30-second JPEG rolling ring buffer and H.264 `.mp4` clip export.
+Many existing seizure monitors are expensive wearables, tied to monthly cloud subscriptions, or focused on a single limb or single seizure type—and none combine **offline bedroom camera/audio event logging**, **quiet brief-jerk tracking (e.g., JME)**, and **prescribed medicine & sleep adherence** in one zero-cloud desktop app.
 
-## Quick Start (Full Stack)
+SleepWatch runs **100% locally on the user's laptop or desktop** (Windows and macOS-compatible architecture) using a lightweight **Svelte + native OS WebView** dashboard backed by a **Python FastAPI + OpenCV + MediaPipe + WASAPI Audio + SQLite** engine:
 
-### 1. Build Frontend
+- **Zero-Cloud Privacy:** All camera frames, audio levels, SQLite logs, and exported `.mp4` event clips stay strictly on the user's machine. Nothing is uploaded unless the user explicitly enables optional Telegram caregiver SOS alerts in Easy Setup.
+- **No Heavy Electron Bloat:** `desktop.py` embeds FastAPI on an ephemeral `127.0.0.1` port and renders the compiled Svelte UI inside the OS-native WebView (`Edge WebView2` on Windows, `WebKit` on macOS via `pywebview`).
+- **Dual-Tier Event Detection:**
+  - **Sustained Nocturnal Convulsions / Movement:** Monitors persistent elevated movement (`>= 10s`) with rhythmic `1.5–6.0 Hz` oscillations or bedside audio boost, saves a 30-second pre-onset H.264 `.mp4` clip, and starts a cancelable countdown before local alarm / caregiver SOS.
+  - **Brief Sudden Jerks (e.g., Juvenile Myoclonic Epilepsy):** Logs brief `< 4s` sharp transients silently (configurable) for morning review and neurologist summaries without waking the sleeper with false SOS alarms.
+- **Prescribed Dose & Sleep Adherence:** Home-screen medication scheduler and sleep target tracking help patients avoid missed doses or sleep-deprivation triggers, with one-click printable/JSON reports for clinic visits.
+
+---
+
+## Architecture Overview
+
+```
+┌──────────────────────────────────────────────────────────────────────────┐
+│ desktop.py (pywebview native window on ephemeral 127.0.0.1:<free_port>) │
+└───────────────────────────────┬──────────────────────────────────────────┘
+                                │ HTTP + MJPEG (/video_feed) + WebSocket (/ws/alerts)
+┌───────────────────────────────▼──────────────────────────────────────────┐
+│ FastAPI Server (backend/main.py)                                         │
+│  ├── VisionEngine (backend/vision_engine.py)                             │
+│  │    ├── Camera Discovery (ffmpeg DirectShow / AVFoundation / PnP)      │
+│  │    ├── MediaPipe PoseExtractor + Optical AbsDiff (backend/detector.py)│
+│  │    ├── BedsideAudioMonitor (backend/audio_monitor.py, WASAPI dB gain) │
+│  │    ├── RollingVideoBuffer (backend/ring_buffer.py, 30s JPEG -> H.264) │
+│  │    └── 20s Medication Dose Scheduler + SOS Countdown Thread           │
+│  ├── Notifier (backend/notifier.py) — Local Chime + Optional Telegram    │
+│  └── Database (backend/database.py) — Thread-safe SQLite Storage         │
+└───────────────────────────────┬──────────────────────────────────────────┘
+                                │ Static compiled SPA (frontend/dist)
+┌───────────────────────────────▼──────────────────────────────────────────┐
+│ Svelte 5 + Vite + Tailwind CSS v4 Dashboard (frontend/src/)              │
+│  ├── Tonight's Sleep Watch (Monitoring, Live Feed, Dose & Sleep Cards)   │
+│  ├── Morning Review (Event Filters, Clip Playback, Folder/Purge Controls)│
+│  ├── Doctor Report (7d / 30d / All Summary, JSON Export, Print/Save PDF) │
+│  └── Easy Setup (Hardware Dropdowns, Live Mic Bar, SOS, Recordings Purge)│
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## Release History & Detailed Changelog
+
+### SleepWatch v1.0 — First Official Open Source Repo Release (`2026-12-14`)
+
+Today's milestones turned the standalone frontend prototype into a complete full-stack, hardware-tested desktop application across four commits:
+
+#### 1. Full Python Vision/Audio Backend & Svelte API Integration (`c7d5e0a` — `11:23 IST`)
+Built the complete local Python backend (`backend/`) and connected the Svelte dashboard to live FastAPI REST endpoints, MJPEG video streaming, and WebSocket alerts:
+- **Cross-Platform Runtime & Frozen-Bundle Paths (`backend/config.py`):** Configured development vs. frozen PyInstaller (`sys._MEIPASS`) asset resolution and OS-appropriate writable user data directories (`%LOCALAPPDATA%\SleepWatch` on Windows, `~/Library/Application Support/SleepWatch` on macOS, `~/.sleepwatch` on Linux).
+- **Thread-Safe SQLite Persistence (`backend/database.py`):** Added schema creation, migrations, and default seeding across four tables:
+  - `kv_store` (app settings, prescribed sleep regimen, seeding flags)
+  - `medications` (name, dose, `HH:MM` schedule, status, `last_taken_date`, `last_reminded_date`)
+  - `checkins` (daily actual sleep hours and morning grogginess check-in)
+  - `events` (timestamped episodes, duration, peak Hz, motion/audio scores, clip filenames, review status, user notes, algorithm version)
+- **Deterministic Multimodal Seizure & Jerk Analyzer (`backend/detector.py`):**
+  - `PoseExtractor`: Optional **MediaPipe Pose** (`model_complexity=0`) tracking 10 key upper/lower body joints (shoulders, elbows, wrists, hips, knees) using the **80th percentile displacement** so single-limb focal movement isn't diluted by a still torso.
+  - `SeizureMotionDetector`: Blends Pose velocity with optical `absdiff` frame motion (handles blankets/occlusions), applies a **Hanning-windowed FFT** over `1.5–6.0 Hz` to detect sustained rhythmic convulsions (`>= 10s`, `cooldown=8s`, `hangover=0.75s`), tracks brief `< 4s` transients as `jerk` logs (`0.05s–4.0s` above `0.42` spike threshold), fuses bedside audio (`+0.25 * audio` boost above `0.35` threshold), and detects low-light conditions (`brightness < 18.0` on non-IR feeds).
+- **Memory-Bounded 30s Ring Buffer & H.264 Exporter (`backend/ring_buffer.py`):**
+  - Buffers 30 seconds of JPEG-compressed frames at 15 FPS (~20–40 MB RAM instead of gigabytes of raw arrays).
+  - Exports browser-playable `.mp4` clips via `imageio-ffmpeg` (`libx264`, `yuv420p`, `-movflags +faststart`, `-preset ultrafast`) with an OpenCV `mp4v` fallback and burns `REC YYYY-MM-DD HH:MM:SS | PRE-ONSET / EVENT` overlays onto every frame.
+- **Vision Engine & Notifier (`backend/vision_engine.py`, `backend/notifier.py`):**
+  - Added threaded 15 FPS capture, RTSP/IP camera URL construction, synthetic dim-bedroom feed (`render_demo_bedroom_frame`), countdown SOS flow with WebSocket ticks (`sos_countdown`, `sos_tick`, `sos_canceled`, `sos_sent`), non-blocking `sounddevice` alarm chimes, and optional Telegram `sendMessage` + `sendVideo` clip delivery.
+- **REST & Streaming Server (`backend/main.py`):** Implemented `/api/health`, `/api/bootstrap`, `/api/status`, `/api/monitor/{start,stop,simulate}`, `/api/sos/{cancel,trigger,test}`, `/api/events`, `/api/clips/{filename}`, `/api/regimen`, `/api/checkin`, `/api/settings`, `/api/camera/test`, `/video_feed` (MJPEG), `/ws/alerts` (WebSocket), and static SPA serving from `frontend/dist`.
+- **Unit & Integration Test Suite (`backend/tests/test_detector.py`, `backend/tests/test_api.py`):** Added initial deterministic tests covering calm sleep, brief jerks, sustained rhythmic oscillation, audio boost, IR lighting warnings, H.264 clip export, and FastAPI CRUD flows.
+
+#### 2. Hardware Dropdowns, Live Mic Bar, Home Dose Scheduler, Setup-Only Telegram, Recordings Purge & Desktop Window (`d4f1e13` — `11:58 IST`)
+Refined the UX for zero-technical-knowledge patients and introduced native desktop execution:
+- **Native OS Desktop Window (`desktop.py`):** Added a single-command launcher that binds a free `127.0.0.1` port, boots Uvicorn in a daemon thread, waits for `/api/health`, and opens a `1280x820` `pywebview` native window—no terminal URLs or browser tabs needed.
+- **Dynamic Camera & Microphone Discovery (`/api/devices/cameras`, `/api/devices/mics`):** Replaced hardcoded camera brand names with live OS-probed dropdown menus displaying each device alongside its detected quality in parentheses (e.g., `(1080p Full HD · 30 fps)`, `(48 kHz · Stereo)`), plus fallback options (`Network IP / RTSP Camera Stream`, `Simulated Bedroom Feed`, `Disabled (Video Only)`).
+- **Live Mic Sound Sensitivity Meter (`/api/devices/mic-level`):** Added a real-time polling sound-level bar and `Mic Intensity Amplifier` slider (`1–100`) on the Easy Setup page (with browser Web Audio API fallback in Preview Mode).
+- **Home-Screen Dose Scheduler & Background 20s Reminders:** Promoted the medication list + inline **+ Add Dose** form directly onto **Tonight's Sleep Watch**, backed by `VisionEngine.check_scheduled_doses()` running every 20 seconds to flip `upcoming` doses to `due` when `HH:MM` arrives, sound a gentle chime, and broadcast `dose_due` alerts.
+- **Setup-Only Telegram & Privacy Purge (`Step 4 of 4`):** Moved all Telegram configuration, caregiver identity, and alert test controls strictly into **Easy Setup** (keeping the home dashboard clean), and added one-click **Open Recordings Folder** (`/api/recordings/open`) and **Purge All Recordings** (`/api/recordings/purge` with double confirmation and SQLite clip-reference cleanup) in both **Easy Setup** and **Morning Review**.
+
+#### 3. DirectShow Camera Index/Name Alignment, Capture Handle Lock & Warm-Up Tolerance (`6ff43c5` — `13:11 IST`)
+Resolved a real-world hardware bug encountered when switching from a laptop webcam to a tethered phone camera stream (Redmi K50i):
+- **Root Cause Fixed:** Windows WMI `Win32_PnPEntity` order does not always match OpenCV's DirectShow device indices, and probing or clicking *Test Camera Connection* while `_run_loop()` held the camera handle caused a handle collision and froze/reverted the feed.
+- **DirectShow Enumeration Alignment (`parse_dshow_video_devices`):** Queries `ffmpeg -hide_banner -list_devices true -f dshow -i dummy` first on Windows to obtain exact DirectShow video device names in exact index order, and opens cameras explicitly with `cv2.CAP_DSHOW` (`CAP_AVFOUNDATION` on macOS).
+- **Capture Handle Lock & Non-Colliding Probes (`_cap_lock`):** Protects `VideoCapture` open/release operations across threads, skips re-opening the active streaming camera index during `list_connected_cameras()`, and lets `test_camera_source()` reuse live frame dimensions or wait up to `2.5s` for camera warm-up instead of stealing the stream handle.
+- **Warm-Up & Wi-Fi Drop Tolerance:** Tolerates up to 25 consecutive transient read failures (~1.5s) during tethered/IP stream switches before reconnecting, preventing premature fallback or freeze loops. Added regression coverage (`test_parse_dshow_video_devices_preserves_index_order`).
+
+#### 4. WASAPI dB-Calibrated Mic Intensity Amplifier & Local Audible Alarm Toggle (`12871b5` — `13:27 IST`)
+Fixed microphone gain scaling and added silent/sleep-friendly alarm controls:
+- **Logarithmic dBFS Mic Amplifier (`compute_amplified_level` in `backend/audio_monitor.py`):**
+  - Replaced linear gain (which pinned the bar at 100% on normal room noise) with a logarithmic **dBFS** curve: maps slider `1–100` across **`-18.0 dB` to `+28.0 dB`**, converts AC-coupled RMS to `dBFS`, adds gain, and normalizes across `[-62 dBFS .. -8 dBFS]` with fast attack and smooth `0.78` decay.
+  - Filters microphone enumeration on Windows to **WASAPI** (`_preferred_hostapi_index`) to eliminate duplicate MME/DirectSound entries and truncated 31-character device names.
+  - Updates gain immediately inside `configure()` so sliding the amplifier reflects live in the UI meter (`%` + `dB` readout) before waiting for another audio callback, and applies `10^(gain_db / 20)` to seizure audio scoring.
+- **Local Audible Alarm Toggle (`localAlarmEnabled`):**
+  - Added a persistent toggle (`Enable Local Audible Alarm`) so patients who are sleepy, resting, or prefer silent logging can disable audible chimes from:
+    1. A quick readiness pill on **Tonight's Sleep Watch** (`Local Alarm Ready` / `Silent Mode (Alarm Off)`),
+    2. **Easy Setup → Step 3**, or
+    3. Directly inside the active **SOS Countdown Modal** (`Mute Local Alarm (Stay Silent)`).
+  - Updated backend SOS dispatch, SOS countdown ticks, SOS test, and dose reminder chimes to honor `localAlarmEnabled` cleanly (recording `"Logged Silently (Alarm Muted)"` when both local alarm and Telegram are off).
+- **Expanded Tests:** Added `test_mic_intensity_amplifier_scales_smoothly_in_db` and `test_local_alarm_toggle_persists` (all **12/12 backend tests passing**).
+
+---
+
+### SleepWatch v0.1 — Initial Frontend & UX Foundation (`2026-12-13`)
+
+Yesterday's foundation release established the application shell, visual language, clinical workflow, and legal/privacy guardrails:
+
+#### Frontend Scaffold (`1ad3337` — `16:49 IST`)
+- **Framework & Build Stack (`frontend/`):** Bootstrapped **Svelte 5** (`^5.0.0`), **Vite 6** (`^6.0.0`), **Tailwind CSS v4** (`@tailwindcss/vite`), and **Lucide Svelte** (`^1.91.0`) configured to compile down to lightweight static assets without Node runtime bloat in production.
+- **UI Components Implemented (`frontend/src/lib/components/`):**
+  - `Sidebar.svelte`: Responsive left rail with custom SleepWatch crescent-pulse SVG mark, connection badge (`Local Preview Mode` / `Python Engine Connected`), unreviewed event counter, and `100% Local & Private` indicator.
+  - `TonightView.svelte`: Main bedtime console featuring readiness status pills, live animated canvas / webcam / MJPEG bedroom preview card, Start/Stop Watch control with `HH:MM:SS` timer, Demo Simulation dropdown (`Simulate Sustained Event`, `Simulate Brief Jerk`, `Simulate Due Dose`, `Test Night-Dim View`), tonight's summary metrics, recent events preview, sleep target check-in, and medication checklist.
+  - `BedroomPreview.svelte`: Interactive HTML5 Canvas simulated dim-bedroom scene with moonlit window glow, breathing/convulsion bed motion animation scaled by `motionLevel`, `"Room too dark"` alert overlay, live browser `getUserMedia` camera preview, and MJPEG stream slot.
+  - `MorningReviewView.svelte`: Filterable event log (`All`, `Needs Review`, `Sustained`, `Brief Jerks`, `Confirmed`) with status classification buttons, clip playback trigger, and inline event context notes.
+  - `DoctorReportView.svelte`: Clinician-ready print layout (`@media print` stylesheet in `app.css`) with 7-day / 30-day / All-time filters, KPI cards, prescribed regimen & sleep adherence comparison, event summary table, JSON export, and browser Print/Save PDF button.
+  - `EasySetupView.svelte`: Guided 4-step onboarding & configuration screen for camera/mic setup, room lighting & SOS cancel window (`10s` / `15s` / `20s`), prescribed sleep schedule, alarm volume/test, and demo reset.
+  - `ClipPlaybackModal.svelte`, `SosCountdownModal.svelte`, `NightDimOverlay.svelte`: Modals for reviewing pre-onset clips, canceling or fast-triggering SOS countdowns, and a low-luminance bedside night-dim clock overlay (`exit` on tap).
+- **Offline Preview State & Browser Web Audio (`stores.js`, `api.js`, `audio.js`):** Built `localStorage`-backed demo state, simulated seeded episodes, Web Audio API dual/triple-tone oscillator chimes (`playChime`), and an API client that seamlessly upgrades from **Local Preview Mode** to the Python backend whenever `/api/health` responds.
+- **Governance & Repo Hygiene (`README.md`, `.gitignore`):** Put the initial copyright/open-source-for-life header, medical/CDSCO/FDA disclaimer, offline-only patient data policy, and `.gitignore` rules protecting `node_modules/`, `.venv/`, `data/`, `recordings/`, and `.env` files.
+
+---
+
+## Project Structure
+
+```text
+sleepwatch/
+├── desktop.py                       # Native pywebview desktop launcher (auto free port)
+├── README.md                        # Project overview, architecture, API docs, v0.1 & v1.0 changelog
+├── .gitignore                       # Excludes .venv, node_modules, data/, recordings/, secrets
+├── backend/
+│   ├── __init__.py
+│   ├── config.py                    # App metadata, frozen PyInstaller & OS user-data path helpers
+│   ├── main.py                      # FastAPI routes, MJPEG /video_feed, WebSocket /ws/alerts, SPA host
+│   ├── vision_engine.py             # Threaded camera capture, DirectShow/AVFoundation probing, SOS & dose loop
+│   ├── detector.py                  # MediaPipe PoseExtractor + 1.5–6 Hz FFT SeizureMotionDetector
+│   ├── audio_monitor.py             # WASAPI mic enumeration + logarithmic dBFS BedsideAudioMonitor
+│   ├── ring_buffer.py               # 30s JPEG rolling buffer + H.264 MP4 clip writer (imageio-ffmpeg)
+│   ├── database.py                  # Thread-safe SQLite wrapper (events, medications, checkins, settings)
+│   ├── notifier.py                  # sounddevice local alert chime + optional Telegram Bot SOS sender
+│   ├── requirements.txt             # Python dependencies
+│   └── tests/
+│       ├── test_detector.py         # 6 unit tests for seizure/jerk detection, audio boost, IR dark, MP4 export
+│       └── test_api.py              # 6 integration tests for API, devices, DirectShow, WASAPI dB, alarm toggle
+└── frontend/
+    ├── index.html
+    ├── package.json
+    ├── vite.config.js
+    └── src/
+        ├── App.svelte               # Root controller, WebSocket listener, polling sync, modal orchestration
+        ├── app.css                  # Tailwind CSS v4 + print styles
+        ├── main.js
+        └── lib/
+            ├── api.js               # REST client + graceful fallback to Local Preview Mode
+            ├── audio.js             # Browser Web Audio fallback chime
+            ├── stores.js            # Default demo/preview state + date/byte/time formatters
+            └── components/
+                ├── Sidebar.svelte
+                ├── TonightView.svelte
+                ├── BedroomPreview.svelte
+                ├── MorningReviewView.svelte
+                ├── DoctorReportView.svelte
+                ├── EasySetupView.svelte
+                ├── ClipPlaybackModal.svelte
+                ├── SosCountdownModal.svelte
+                └── NightDimOverlay.svelte
+```
+
+---
+
+## Local API & Streaming Reference
+
+| Endpoint / Channel | Method | Purpose |
+| --- | --- | --- |
+| `/api/health` | `GET` | Engine heartbeat and version check |
+| `/api/bootstrap` | `GET` | Initial dashboard state (`status`, `events`, `regimen`, `checkin`, `settings`, `recordings`) |
+| `/api/devices/cameras?refresh=bool` | `GET` | Probed local cameras with `(Quality · FPS)` labels + RTSP/demo entries |
+| `/api/devices/mics` | `GET` | Deduplicated WASAPI microphones with `(kHz · Mono/Stereo)` labels |
+| `/api/devices/mic-level` | `GET` | Live dBFS-normalized mic level (`0..1`), sensitivity, and gain (`dB`) |
+| `/api/monitor/start`, `/api/monitor/stop` | `POST` | Arm/disarm overnight monitoring, ring buffer, and audio scoring |
+| `/api/monitor/simulate` | `POST` | Trigger simulated `"sustained"` or `"jerk"` event with exported clip |
+| `/api/sos/{cancel,trigger,test}` | `POST` | Cancel active SOS countdown, send immediately, or test local/Telegram alert |
+| `/api/events`, `/api/events/{id}` | `GET` / `PATCH` | List events or update `status` (`unreviewed`, `confirmed`, `false_alarm`) and `note` |
+| `/api/clips/{filename}` | `GET` | Stream saved H.264 `.mp4` clip inline |
+| `/api/recordings/{stats,open,purge}` | `GET` / `POST` | Inspect local storage usage, open OS folder, or permanently purge all clips |
+| `/api/regimen`, `/api/regimen/meds/*` | `GET` / `PUT` / `POST` / `DELETE` | Update sleep target and manage/toggle/trigger prescribed medication doses |
+| `/api/checkin`, `/api/settings` | `PUT` / `GET` | Log morning sleep/grogginess check-in and persist hardware/alarm settings |
+| `/api/camera/test` | `POST` | Test selected camera or RTSP source without dropping active stream locks |
+| `/video_feed` | `GET` | Live MJPEG video stream from the selected camera or demo room |
+| `/ws/alerts` | `WS` | Real-time push events (`monitor_state`, `sos_countdown`, `sos_tick`, `sos_canceled`, `sos_sent`, `event_logged`, `dose_due`) |
+
+---
+
+## Quick Start (Local Installation)
+
+### Prerequisites
+- **Python 3.12**
+- **Node.js 20+ / npm** (for building the Svelte UI)
+
+### 1. Build the Frontend Dashboard
 ```powershell
 cd frontend
 npm.cmd install
 npm.cmd run build
 ```
 
-### 2. Install & Run Python Backend (or Native Desktop Window)
+### 2. Set Up the Python Environment & Launch the Native Desktop App
 ```powershell
+cd ..
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 
-# Launch as a native desktop window (auto-picks free port, no browser needed):
+# Launch SleepWatch in its native desktop window (no browser/port setup required):
 .\.venv\Scripts\python.exe desktop.py
+```
 
-# Or run headless web server on port 8000:
+*(Optional headless API server mode on `http://127.0.0.1:8000`:)*
+```powershell
 .\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-### 3. Run Automated Backend Tests
+### 3. Run the Automated Test Suite
 ```powershell
 .\.venv\Scripts\python.exe -m pytest backend\tests -v
 ```
+All **12 automated tests** (`6` in `test_detector.py` and `6` in `test_api.py`) verify movement/FFT detection, brief vs. sustained discrimination, audio boost fusion, IR dark warnings, H.264 `.mp4` clip export, DirectShow parsing, WASAPI dB mic scaling, dose scheduling, local alarm toggles, and recordings purge.
 
-*(During frontend-only UI development, `npm.cmd run dev` inside `frontend/` runs Vite at `http://localhost:5173` and automatically falls back to Local Preview Mode when the Python engine is stopped.)*
+### 4. Frontend-Only Dev Mode
+```powershell
+cd frontend
+npm.cmd run dev
+```
+Runs Vite at `http://localhost:5173`. If the Python backend is not running, the app automatically switches to **Local Preview Mode** backed by `localStorage` and Web Audio simulations.
 
-## Privacy & Data Policy
+---
 
-- **100% Offline Patient Data:** All video/audio processing, SQLite databases (`data/`), and recorded clips (`recordings/`) remain strictly on the user’s local device. Never commit real bedroom footage or patient data to Git/GitHub.
-- **Public/Simulated Training Data Only:** Model tuning and validation use only publicly licensed datasets or acted/simulated test clips.
+## Packaging & Release Roadmap (Next Steps)
+
+- [ ] Freeze into a standalone Windows desktop distribution using `PyInstaller --onedir` + **Inno Setup** (`SleepWatch-Setup.exe`) and macOS `.dmg` bundle so end users install and run SleepWatch with zero Python setup.
+- [ ] Apply for free open-source Authenticode code signing (e.g., **SignPath Foundation** via GitHub Actions) once the repository is transitioned from private staging to public GNU GPLv3 / AGPLv3 release, removing Windows "Unknown publisher" SmartScreen warnings.
+- [ ] Validate sensitivity and false-positive rejection against publicly licensed nocturnal video/pose datasets and feedback from neuroscience collaborators.
+
+---
+
+## Privacy, Ethics & Contributing
+
+- **100% Offline Patient Data:** All video/audio processing, SQLite databases (`data/`), and recorded clips (`recordings/`) remain strictly on the user's local device. Never commit real bedroom footage or patient data to Git/GitHub.
+- **Public/Simulated Data Only for Development:** Model calibration, unit tests, and community validation may only use publicly licensed datasets, synthetic canvas/video frames, or acted test footage.
+- **Open-Source Attribution:** Contributors agree that all code and ideas contributed to this repository remain open-source for life under GNU GPLv3 / AGPLv3 with original author attribution (`Amrendra Kumar / wickedd-soul`) preserved.
