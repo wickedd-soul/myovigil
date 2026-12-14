@@ -17,7 +17,7 @@
 
 > **IMPORTANT NOTICE — NO CLINICAL DATASETS OR SEIZURE CLIPS YET (SEEKING CONTRIBUTORS):**  
 > **This project currently has NO real nocturnal seizure datasets or clinical seizure video clips; detection right now uses deterministic motion/FFT and audio heuristics calibrated only on synthetic test signals. We are actively looking for contributors (neuroscience students, researchers, clinicians, and ML engineers) to help gather publicly licensed or ethics-approved clinical/acted seizure clips and normal-sleep control datasets so we can train and validate our detection model efficiently—while keeping all user data 100% offline under GNU AGPLv3.**  
-> **Want to collaborate or share dataset leads?** **[Open a GitHub Issue](https://github.com/wickedd-soul/sleepwatch/issues)** · **[Email: work.amrendrakumar@gmail.com](mailto:work.amrendrakumar@gmail.com)** · **[Discord: ._lidocaine](https://discord.com/channels/@me)**
+> **Want to collaborate or share dataset leads?** **[Open a GitHub Issue](https://github.com/wickedd-soul/sleepwatch/issues)** · **[Email: work.amrendrakumar@gmail.com](mailto:work.amrendrakumar@gmail.com)** · **[Discord: ._lidocaine](https://discord.com/users/1354751811147403344)**
 
 > **Copyright & Attribution Notice:**  
 > `Copyright (c) 2026 Amrendra Kumar (wickedd-soul).`  
@@ -282,4 +282,4 @@ Runs Vite at `http://localhost:5173`. If the Python backend is not running, the 
 - **100% Offline Patient Data:** All video/audio processing, SQLite databases (`data/`), and recorded clips (`recordings/`) remain strictly on the user's local device. Never commit real bedroom footage or patient data to Git/GitHub.
 - **Public/Simulated Data Only for Development:** Model calibration, unit tests, and community validation may only use publicly licensed datasets, synthetic canvas/video frames, or acted test footage.
 - **Open-Source Attribution:** Contributors agree that all code and ideas contributed to this repository remain open-source for life under **GNU AGPLv3** ([LICENSE](LICENSE)) with original author attribution (`Amrendra Kumar / wickedd-soul`) preserved.
-- **Collaborate / Get in Touch:** **[Open a GitHub Issue](https://github.com/wickedd-soul/sleepwatch/issues)** · **[work.amrendrakumar@gmail.com](mailto:work.amrendrakumar@gmail.com)** · **[Discord: ._lidocaine](https://discord.com/channels/@me)**
+- **Collaborate / Get in Touch:** **[Open a GitHub Issue](https://github.com/wickedd-soul/sleepwatch/issues)** · **[work.amrendrakumar@gmail.com](mailto:work.amrendrakumar@gmail.com)** · **[Discord: ._lidocaine](https://discord.com/users/1354751811147403344)**
