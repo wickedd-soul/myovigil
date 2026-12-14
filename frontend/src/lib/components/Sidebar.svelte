@@ -21,7 +21,10 @@
       </svg>
     </div>
     <div>
-      <div class="text-base font-bold tracking-tight text-slate-50">SleepWatch</div>
+      <div class="flex items-center gap-1.5">
+        <span class="text-base font-bold tracking-tight text-slate-50">SleepWatch</span>
+        <span class="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300 ring-1 ring-amber-400/30">v0.2.0-alpha</span>
+      </div>
       <div class="text-[11px] text-slate-400">{$backendStatus.mode}</div>
     </div>
   </div>

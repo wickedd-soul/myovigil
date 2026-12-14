@@ -2,8 +2,10 @@
 ; Packages the PyInstaller --onedir output (dist\SleepWatch\*) into a single Setup .exe
 ; Copyright (c) 2026 Amrendra Kumar (wickedd-soul). Licensed under GNU AGPLv3.
 
-#define MyAppName "SleepWatch"
+#define MyAppBaseName "SleepWatch"
 #define MyAppVersion "0.2.0"
+#define MyAppDisplayVersion "0.2.0-alpha"
+#define MyAppName "SleepWatch v0.2.0-alpha"
 #define MyAppPublisher "Amrendra Kumar (wickedd-soul)"
 #define MyAppURL "https://github.com/wickedd-soul/sleepwatch"
 #define MyAppExeName "SleepWatch.exe"
@@ -11,20 +13,21 @@
 [Setup]
 AppId={{8E9B7F5E-3D89-4F9A-B2E0-9B5147E6A101}
 AppName={#MyAppName}
-AppVersion={#MyAppVersion}
-AppVerName={#MyAppName} v{#MyAppVersion}
+AppVersion={#MyAppDisplayVersion}
+AppVerName={#MyAppName}
+VersionInfoVersion={#MyAppVersion}.0
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
-DefaultDirName={autopf}\{#MyAppName}
+DefaultDirName={autopf}\{#MyAppBaseName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 LicenseFile=..\LICENSE
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\dist\installer
-OutputBaseFilename=SleepWatch-Setup-{#MyAppVersion}
+OutputBaseFilename=SleepWatch-Setup-{#MyAppDisplayVersion}
 SetupIconFile=sleepwatch.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/normal

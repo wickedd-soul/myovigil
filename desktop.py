@@ -16,7 +16,7 @@ import time
 import traceback
 import urllib.request
 
-from backend.config import LOG_DIR, ensure_runtime_dirs
+from backend.config import APP_NAME, APP_VERSION, LOG_DIR, ensure_runtime_dirs
 
 
 def _configure_gui_stdio() -> None:
@@ -92,7 +92,7 @@ def main() -> None:
         wait_for_server(base_url)
 
         webview.create_window(
-            "SleepWatch — Nocturnal Movement & Adherence Monitor",
+            f"{APP_NAME} v{APP_VERSION} — Nocturnal Movement & Adherence Monitor",
             base_url,
             width=1280,
             height=820,

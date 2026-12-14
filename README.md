@@ -9,11 +9,11 @@
   All contributors must retain this copyright header and follow the offline-privacy rules below.
 -->
 
-# SleepWatch v0.2 — Offline Nocturnal Seizure, Convulsion & Adherence Monitor
+# SleepWatch v0.2.0-alpha — Offline Nocturnal Seizure, Convulsion & Adherence Monitor
 
 > **Download for Windows (No Python or Coding Setup Required):**  
-> Grab **`SleepWatch-Setup-0.2.0.exe`** from **[GitHub Releases](https://github.com/wickedd-soul/sleepwatch/releases/latest)** (`v0.2.0`).  
-> *(Note: This early open-source pre-release uses deterministic motion/FFT + pose/audio heuristics and is not yet Authenticode-signed, so Windows SmartScreen may show **"More info" -> "Run anyway"** until open-source code signing is connected.)*
+> Grab **`SleepWatch-Setup-0.2.0-alpha.exe`** from **[GitHub Releases](https://github.com/wickedd-soul/sleepwatch/releases/latest)** (`v0.2.0-alpha`).  
+> *(Note: This early developmental alpha pre-release uses deterministic motion/FFT + pose/audio heuristics and is not yet Authenticode-signed, so Windows SmartScreen may show **"More info" -> "Run anyway"** until open-source code signing is connected.)*
 
 > **IMPORTANT NOTICE — NO CLINICAL DATASETS OR SEIZURE CLIPS YET (SEEKING CONTRIBUTORS):**  
 > **This project currently has NO real nocturnal seizure datasets or clinical seizure video clips; detection right now uses deterministic motion/FFT and audio heuristics calibrated only on synthetic test signals. We are actively looking for contributors (neuroscience students, researchers, clinicians, and ML engineers) to help gather publicly licensed or ethics-approved clinical/acted seizure clips and normal-sleep control datasets so we can train and validate our detection model efficiently—while keeping all user data 100% offline under GNU AGPLv3.**  
@@ -75,7 +75,7 @@ SleepWatch runs **100% locally on the user's laptop or desktop** (Windows and ma
 
 ## Release History & Detailed Changelog
 
-### SleepWatch v0.2 — Full-Stack Desktop, Hardware & Offline Pose Release (`2026-12-14`)
+### SleepWatch v0.2.0-alpha — Full-Stack Desktop, Hardware & Offline Pose Release (`2026-12-14`)
 
 Today's milestones turned the standalone frontend prototype into a complete full-stack, hardware-tested desktop application across four commits:
 
@@ -153,7 +153,7 @@ Yesterday's foundation release established the application shell, visual languag
 ```text
 sleepwatch/
 ├── LICENSE                          # GNU Affero General Public License v3.0 (GNU AGPLv3)
-├── README.md                        # Project overview, architecture, API docs, v0.1 & v0.2 changelog
+├── README.md                        # Project overview, architecture, API docs, v0.1 & v0.2.0-alpha changelog
 ├── .gitignore                       # Excludes .venv, node_modules, build/, dist/, data/, recordings/, secrets
 ├── desktop.py                       # Native pywebview desktop launcher (auto free port + GUI log guard)
 ├── backend/
@@ -174,7 +174,7 @@ sleepwatch/
 │       └── test_api.py              # 6 integration tests for API, devices, DirectShow, WASAPI dB, alarm toggle
 ├── packaging/
 │   ├── build_windows.ps1            # One-command build pipeline (UI -> pytest -> PyInstaller -> Inno Setup)
-│   ├── installer.iss                # Inno Setup 6 script producing SleepWatch-Setup-0.2.0.exe
+│   ├── installer.iss                # Inno Setup 6 script producing SleepWatch-Setup-0.2.0-alpha.exe
 │   ├── make_icon.py                 # Generates multi-resolution Windows .ico badge
 │   ├── requirements-build.txt       # Build-only tools (pyinstaller, pillow)
 │   ├── sleepwatch.ico               # Application icon
@@ -273,7 +273,7 @@ Runs Vite at `http://localhost:5173`. If the Python backend is not running, the 
 
 ## Roadmap
 
-- [x] **Windows Desktop Installer:** Standalone `SleepWatch-Setup-0.2.0.exe` published under [GitHub Releases](https://github.com/wickedd-soul/sleepwatch/releases/latest) (macOS `.dmg` planned next).
+- [x] **Windows Desktop Installer:** Standalone `SleepWatch-Setup-0.2.0-alpha.exe` published under [GitHub Releases](https://github.com/wickedd-soul/sleepwatch/releases/latest) (macOS `.dmg` planned next).
 - [ ] **Code-Signed Releases:** Set up open-source Authenticode signing (SignPath Foundation) under **GNU AGPLv3** to remove Windows SmartScreen warnings.
 - [ ] **Clinical & Dataset Validation:** Calibrate sensitivity and reduce false alarms using publicly licensed or ethics-approved nocturnal seizure and normal-sleep control datasets with medical & neuroscience collaborators.
 

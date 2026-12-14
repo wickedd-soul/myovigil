@@ -11,8 +11,8 @@ import sys
 from pathlib import Path
 
 APP_NAME = "SleepWatch"
-APP_VERSION = "0.2.0"
-ALGORITHM_VERSION = "0.2.0-cv-audio"
+APP_VERSION = "0.2.0-alpha"
+ALGORITHM_VERSION = "0.2.0-alpha-cv-audio"
 
 IS_FROZEN = bool(getattr(sys, "frozen", False))
 
