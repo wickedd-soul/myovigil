@@ -59,6 +59,7 @@ export const defaultState = {
     telegramEnabled: false,
     telegramChat: '@family_alert_group',
     telegramBotToken: '',
+    localAlarmEnabled: true,
     alarmVolume: 75,
     nightDim: true
   },

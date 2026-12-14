@@ -299,12 +299,14 @@
 
     sosRemaining = Number($appState.settings.cancelWindow) || 15;
     sosOpen = true;
-    playChime($appState.settings.alarmVolume, true);
+    if ($appState.settings.localAlarmEnabled) {
+      playChime($appState.settings.alarmVolume, true);
+    }
 
     clearInterval(sosInterval);
     sosInterval = setInterval(() => {
       sosRemaining -= 1;
-      if (sosRemaining > 0 && sosRemaining % 3 === 0) {
+      if (sosRemaining > 0 && sosRemaining % 3 === 0 && $appState.settings.localAlarmEnabled) {
         playChime($appState.settings.alarmVolume, true);
       }
       if (sosRemaining <= 0) {
@@ -386,7 +388,7 @@
     const target = meds.find((m) => m.status !== 'due') || meds[0];
     if ($backendStatus.connected) {
       await markMedicationDueApi(target.id);
-    } else {
+    } else if ($appState.settings.localAlarmEnabled) {
       playChime($appState.settings.alarmVolume, false);
     }
     appState.update((s) => ({
@@ -529,6 +531,10 @@
             syncCheckin({ groggy: val });
           }}
           onToggleNightDim={(val) => updateSettings({ nightDim: val })}
+          onToggleLocalAlarm={(val) => {
+            updateSettings({ localAlarmEnabled: val });
+            notify(val ? 'Local audible alarm enabled.' : 'Local audible alarm muted (silent logging active).');
+          }}
           onSimSeizure={startSosCountdown}
           onSimJerk={simulateJerk}
           onSimDoseDue={simulateDoseDue}
@@ -594,9 +600,14 @@
 <SosCountdownModal
   open={sosOpen}
   remaining={sosRemaining}
+  localAlarmEnabled={$appState.settings.localAlarmEnabled}
   remoteEnabled={$appState.settings.telegramEnabled}
   contactName={$appState.settings.contactName}
   onCancel={() => finishSos(true)}
+  onMuteAlarm={() => {
+    updateSettings({ localAlarmEnabled: false });
+    notify('Local alarm muted — continuing silently.');
+  }}
   onSendNow={() => finishSos(false)}
 />
 

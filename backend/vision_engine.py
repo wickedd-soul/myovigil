@@ -352,12 +352,13 @@ class VisionEngine:
         mic_idx = int(settings.get("micDeviceIndex", -1))
         sens = int(settings.get("micSensitivity", 55))
         if mic_idx < 0:
-            return {"active": False, "level": 0.0, "sensitivity": sens}
+            return {"active": False, "level": 0.0, "sensitivity": sens, "gainDb": 0.0}
         self.audio_monitor.start(device_index=mic_idx, sensitivity=sens)
         return {
             "active": self.audio_monitor.available,
             "level": round(self.audio_monitor.get_level(), 3),
             "sensitivity": sens,
+            "gainDb": self.audio_monitor.get_gain_db(),
         }
 
     def start_watching(self) -> dict[str, Any]:
@@ -547,7 +548,8 @@ class VisionEngine:
                 "startedAt": time.time(),
             }
 
-        self.notifier.play_local_chime(int(settings.get("alarmVolume", 75)), urgent=True)
+        if settings.get("localAlarmEnabled", True):
+            self.notifier.play_local_chime(int(settings.get("alarmVolume", 75)), urgent=True)
         self._emit({"type": "sos_countdown", "sos": self.pending_sos, "event": ev})
 
         def _countdown() -> None:
@@ -559,8 +561,9 @@ class VisionEngine:
                     self.pending_sos["remaining"] -= 1
                     rem = self.pending_sos["remaining"]
                     sos_snap = dict(self.pending_sos)
-                if rem > 0 and rem % 3 == 0:
-                    self.notifier.play_local_chime(int(settings.get("alarmVolume", 75)), urgent=True)
+                cur_settings = self.db.get_settings()
+                if rem > 0 and rem % 3 == 0 and cur_settings.get("localAlarmEnabled", True):
+                    self.notifier.play_local_chime(int(cur_settings.get("alarmVolume", 75)), urgent=True)
                 self._emit({"type": "sos_tick", "sos": sos_snap})
                 if rem <= 0:
                     self.dispatch_sos_now(event_id)
@@ -599,7 +602,8 @@ class VisionEngine:
         existing = self.db.get_event(target_id)
         clip_path = (RECORDINGS_DIR / existing["clipFilename"]) if (existing and existing.get("clipFilename")) else None
 
-        self.notifier.play_local_chime(int(settings.get("alarmVolume", 75)), urgent=True)
+        if settings.get("localAlarmEnabled", True):
+            self.notifier.play_local_chime(int(settings.get("alarmVolume", 75)), urgent=True)
 
         tg_res: dict[str, Any] = {"sent": False, "mode": "disabled"}
         if settings.get("telegramEnabled"):
@@ -610,7 +614,12 @@ class VisionEngine:
                 clip_path=clip_path,
             )
 
-        sos_text = f"Alert Sent ({contact})" if tg_res.get("sent") else "Local Alarm Triggered"
+        if tg_res.get("sent"):
+            sos_text = f"Alert Sent ({contact})"
+        elif settings.get("localAlarmEnabled", True):
+            sos_text = "Local Alarm Triggered"
+        else:
+            sos_text = "Logged Silently (Alarm Muted)"
         ev = self.db.update_event(target_id, sos_text=sos_text)
         self._emit({"type": "sos_sent", "event": ev, "telegram": tg_res})
         return ev
@@ -635,7 +644,8 @@ class VisionEngine:
                 updated = self.db.set_medication_status(med["id"], "due", reminded_today=True)
                 if updated:
                     triggered.append(updated)
-                    self.notifier.play_local_chime(int(settings.get("alarmVolume", 75)), urgent=False)
+                    if settings.get("localAlarmEnabled", True):
+                        self.notifier.play_local_chime(int(settings.get("alarmVolume", 75)), urgent=False)
                     self._emit({"type": "dose_due", "med": updated})
         return triggered
 

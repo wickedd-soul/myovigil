@@ -7,6 +7,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from backend.audio_monitor import compute_amplified_level
 from backend.config import RECORDINGS_DIR
 from backend.database import Database
 from backend.main import create_app
@@ -125,3 +126,28 @@ def test_parse_dshow_video_devices_preserves_index_order() -> None:
         "GlideX SharedCam",
         "Redmi K50i (Windows Virtual Camera)",
     ]
+
+
+def test_mic_intensity_amplifier_scales_smoothly_in_db() -> None:
+    quiet_rms = 0.0014
+    low_lvl, low_db = compute_amplified_level(quiet_rms, 10)
+    mid_lvl, mid_db = compute_amplified_level(quiet_rms, 55)
+    high_lvl, high_db = compute_amplified_level(quiet_rms, 100)
+    assert low_db < mid_db < high_db
+    assert 0.0 <= low_lvl < mid_lvl < high_lvl < 1.0
+
+    # Loud sound pushes high without clipping at low sensitivity
+    loud_low, _ = compute_amplified_level(0.15, 10)
+    loud_high, _ = compute_amplified_level(0.15, 100)
+    assert loud_high >= loud_low
+
+
+def test_local_alarm_toggle_persists(tmp_path: Path) -> None:
+    app = create_app(db_path=tmp_path / "test_alarm.db", start_engine=False)
+    with TestClient(app) as client:
+        s0 = client.get("/api/settings").json()
+        assert s0["localAlarmEnabled"] is True
+        s1 = client.put("/api/settings", json={"localAlarmEnabled": False}).json()
+        assert s1["localAlarmEnabled"] is False
+        res = client.post("/api/sos/test").json()
+        assert "muted" in res["detail"].lower()

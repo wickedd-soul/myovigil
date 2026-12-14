@@ -21,6 +21,7 @@
     onUpdateSleep,
     onSetGroggy,
     onToggleNightDim,
+    onToggleLocalAlarm,
     onSimSeizure,
     onSimJerk,
     onSimDoseDue,
@@ -107,11 +108,16 @@
 
       <button
         type="button"
-        onclick={onOpenSetup}
+        onclick={() => onToggleLocalAlarm(!stateData.settings.localAlarmEnabled)}
+        title="Click to toggle local audible alarm"
         class="inline-flex items-center gap-2 rounded-full border border-slate-800 bg-[#131c31] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-600"
       >
-        <span class="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_0_3px_rgba(16,185,129,0.18)]"></span>
-        <span>Local Alarm Ready</span>
+        <span
+          class="h-2 w-2 rounded-full {stateData.settings.localAlarmEnabled
+            ? 'bg-emerald-400 shadow-[0_0_0_3px_rgba(16,185,129,0.18)]'
+            : 'bg-amber-400 shadow-[0_0_0_3px_rgba(245,158,11,0.18)]'}"
+        ></span>
+        <span>{stateData.settings.localAlarmEnabled ? 'Local Alarm Ready' : 'Silent Mode (Alarm Off)'}</span>
       </button>
 
       <div
@@ -228,6 +234,26 @@
             type="checkbox"
             checked={stateData.settings.nightDim}
             onchange={(e) => onToggleNightDim(e.currentTarget.checked)}
+            class="peer sr-only"
+          />
+          <span class="h-6 w-11 rounded-full bg-slate-700 transition peer-checked:bg-indigo-500 after:absolute after:top-0.5 after:left-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-5"></span>
+        </label>
+      </div>
+
+      <div class="mt-3.5 flex items-center justify-between gap-4 border-t border-slate-800/80 pt-3.5">
+        <div>
+          <div class="text-sm font-medium text-slate-100">Local Audible Alarm</div>
+          <div class="text-xs text-slate-400">
+            {stateData.settings.localAlarmEnabled
+              ? 'Plays safety chimes on this laptop (turn off if sleeping deeply / silent mode)'
+              : 'Muted — clips and doses still log silently without ringing'}
+          </div>
+        </div>
+        <label class="relative inline-flex cursor-pointer items-center">
+          <input
+            type="checkbox"
+            checked={stateData.settings.localAlarmEnabled}
+            onchange={(e) => onToggleLocalAlarm(e.currentTarget.checked)}
             class="peer sr-only"
           />
           <span class="h-6 w-11 rounded-full bg-slate-700 transition peer-checked:bg-indigo-500 after:absolute after:top-0.5 after:left-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-5"></span>

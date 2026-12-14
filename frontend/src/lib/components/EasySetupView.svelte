@@ -26,6 +26,7 @@
   let sosFeedback = $state('');
   let confirmPurge = $state(false);
   let micLevel = $state(0);
+  let micGainDb = $derived(Number((-18 + (Number(stateData.settings.micSensitivity || 55) / 100) * 46).toFixed(1)));
 
   let cameraOptions = $state([
     { id: 'demo', label: 'Simulated Bedroom Feed (360p · Offline Test)' },
@@ -323,13 +324,13 @@
 
             <div class="mt-3">
               <div class="flex justify-between text-[11px] text-slate-400">
-                <label for="setupMicSens">Mic Pickup Sensitivity</label>
-                <span>{stateData.settings.micSensitivity}%</span>
+                <label for="setupMicSens">Mic Intensity Amplifier</label>
+                <span>{stateData.settings.micSensitivity}% ({micGainDb >= 0 ? `+${micGainDb}` : micGainDb} dB)</span>
               </div>
               <input
                 id="setupMicSens"
                 type="range"
-                min="10"
+                min="1"
                 max="100"
                 value={stateData.settings.micSensitivity}
                 oninput={(e) => onUpdateSettings({ micSensitivity: Number(e.currentTarget.value) })}
@@ -441,17 +442,36 @@
         Local alarms always run offline. Optionally enable Telegram here if you want to send emergency alerts to parents or caregivers.
       </p>
 
-      <div class="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div>
-          <label class="block text-xs text-slate-400" for="setupVol">Local Alarm Volume ({stateData.settings.alarmVolume}%)</label>
+      <div class="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#18233c] px-4 py-3">
+          <div>
+            <div class="text-xs font-semibold text-slate-100">Enable Local Audible Alarm</div>
+            <div class="text-[11px] text-slate-400">Turn off for silent logging when sleepy or resting</div>
+          </div>
+          <label class="relative inline-flex cursor-pointer items-center">
+            <input
+              type="checkbox"
+              checked={stateData.settings.localAlarmEnabled}
+              onchange={(e) => onUpdateSettings({ localAlarmEnabled: e.currentTarget.checked })}
+              class="peer sr-only"
+            />
+            <span class="h-6 w-11 rounded-full bg-slate-700 transition peer-checked:bg-indigo-500 after:absolute after:top-0.5 after:left-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-5"></span>
+          </label>
+        </div>
+
+        <div class="rounded-xl border border-slate-800 bg-[#18233c] px-4 py-3">
+          <label class="block text-xs text-slate-400" for="setupVol">
+            Local Alarm Volume ({stateData.settings.localAlarmEnabled ? `${stateData.settings.alarmVolume}%` : 'Muted'})
+          </label>
           <input
             id="setupVol"
             type="range"
             min="10"
             max="100"
+            disabled={!stateData.settings.localAlarmEnabled}
             value={stateData.settings.alarmVolume}
             oninput={(e) => onUpdateSettings({ alarmVolume: Number(e.currentTarget.value) })}
-            class="mt-2.5 w-full accent-indigo-500"
+            class="mt-2.5 w-full accent-indigo-500 disabled:opacity-40"
           />
         </div>
 

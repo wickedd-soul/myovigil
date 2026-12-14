@@ -1,15 +1,45 @@
 """
-Cross-platform microphone enumeration, live sensitivity level meter, and bedside audio monitor.
+Cross-platform microphone enumeration, dB-calibrated intensity amplifier,
+live sensitivity level meter, and bedside audio monitor.
 Copyright (c) 2026 Amrendra Kumar (wickedd-soul).
 """
 
 from __future__ import annotations
 
+import math
 import threading
 from collections import deque
 from typing import Any
 
 import numpy as np
+
+
+def compute_amplified_level(ac_rms: float, sensitivity: int) -> tuple[float, float]:
+    """
+    Convert raw AC RMS (0..1) and amplifier sensitivity (1..100) into:
+      (normalized_meter_level 0..1, gain_db -18..+28 dB).
+    Uses a logarithmic dBFS curve so quiet bedroom breathing/vocalizations
+    scale smoothly without pinning the bar at 100% on normal room noise.
+    """
+    sens = max(1, min(100, int(sensitivity)))
+    gain_db = -18.0 + (sens / 100.0) * 46.0
+    raw_db = 20.0 * math.log10(max(float(ac_rms), 1e-6))
+    amplified_db = raw_db + gain_db
+    # Map [-62 dBFS .. -8 dBFS] -> [0.0 .. 1.0]
+    norm = (amplified_db - (-62.0)) / 54.0
+    return float(max(0.0, min(1.0, norm))), round(gain_db, 1)
+
+
+def _preferred_hostapi_index(sd_module: Any) -> int:
+    """Prefer Windows WASAPI for untruncated device names and reliable low-latency capture."""
+    try:
+        apis = sd_module.query_hostapis()
+        for idx, api in enumerate(apis):
+            if "WASAPI" in str(api.get("name", "")).upper():
+                return idx
+    except Exception:
+        pass
+    return int(sd_module.default.hostapi)
 
 
 def list_connected_mics() -> list[dict[str, Any]]:
@@ -18,14 +48,14 @@ def list_connected_mics() -> list[dict[str, Any]]:
     try:
         import sounddevice as sd  # type: ignore
 
-        default_host = sd.default.hostapi
+        target_host = _preferred_hostapi_index(sd)
         seen_names: set[str] = set()
         raw_list = sd.query_devices()
 
         for idx, dev in enumerate(raw_list):
             if int(dev.get("max_input_channels", 0)) <= 0:
                 continue
-            if dev.get("hostapi") != default_host:
+            if dev.get("hostapi") != target_host:
                 continue
 
             raw_name = " ".join(str(dev.get("name", "")).split())
@@ -54,7 +84,7 @@ def list_connected_mics() -> list[dict[str, Any]]:
 
 
 class BedsideAudioMonitor:
-    """Non-blocking background audio RMS monitor with live meter & sensitivity gain."""
+    """Non-blocking background audio monitor with dB-calibrated amplifier and peak-hold meter."""
 
     def __init__(self, sample_rate: int = 16000) -> None:
         self.sample_rate = sample_rate
@@ -67,11 +97,17 @@ class BedsideAudioMonitor:
         self._rms_hist: deque[float] = deque(maxlen=60)
         self._latest_score: float = 0.0
         self._latest_level: float = 0.0
+        self._latest_ac_rms: float = 0.0
 
     def configure(self, device_index: int | None, sensitivity: int = 55) -> None:
         restart_needed = device_index != self._device_index and self._stream is not None
         self._device_index = device_index
         self._sensitivity = max(1, min(100, int(sensitivity)))
+        with self._lock:
+            # Immediately reflect new amplifier sensitivity even before next audio callback
+            if self._latest_ac_rms > 0.0:
+                lvl, _ = compute_amplified_level(self._latest_ac_rms, self._sensitivity)
+                self._latest_level = lvl
         if restart_needed:
             self.stop()
             if device_index is not None and device_index >= 0:
@@ -97,20 +133,30 @@ class BedsideAudioMonitor:
         try:
             import sounddevice as sd  # type: ignore
 
-            dev_info = sd.query_devices(self._device_index, "input") if self._device_index is not None else sd.query_devices(kind="input")
+            dev_info = (
+                sd.query_devices(self._device_index, "input")
+                if self._device_index is not None
+                else sd.query_devices(kind="input")
+            )
             sr = int(dev_info.get("default_samplerate", self.sample_rate))
 
             def callback(indata, frames, time_info, status):
-                rms = float(np.sqrt(np.mean(np.square(indata, dtype=np.float32))))
-                gain = 0.4 + (self._sensitivity / 100.0) * 2.2
-                # Normalized visual level (0..1) for Setup sound sensitivity bar
-                visual_level = float(np.clip(rms * 14.0 * gain, 0.0, 1.0))
+                x = indata[:, 0].astype(np.float32)
+                ac = x - float(np.mean(x))
+                ac_rms = float(np.sqrt(np.mean(ac * ac)))
+                sens = self._sensitivity
+                visual_level, gain_db = compute_amplified_level(ac_rms, sens)
+                linear_gain = 10.0 ** (gain_db / 20.0)
 
                 with self._lock:
-                    self._rms_hist.append(rms)
-                    self._latest_level = visual_level
-                    baseline = float(np.median(self._rms_hist)) if len(self._rms_hist) >= 5 else 0.008
-                    ratio = max(0.0, (rms * gain - baseline * 1.35) / max(baseline * 3.0, 0.015))
+                    self._latest_ac_rms = ac_rms
+                    self._rms_hist.append(ac_rms)
+                    # Fast attack, smooth decay so brief claps/vocalizations remain visible on UI poll
+                    self._latest_level = max(visual_level, self._latest_level * 0.78)
+                    baseline = float(np.median(self._rms_hist)) if len(self._rms_hist) >= 5 else 0.002
+                    amplified_rms = ac_rms * linear_gain
+                    amplified_base = max(baseline * linear_gain, 0.008)
+                    ratio = max(0.0, (amplified_rms - amplified_base * 1.4) / max(amplified_base * 3.0, 0.02))
                     self._latest_score = float(np.clip(ratio, 0.0, 1.0))
 
             self._stream = sd.InputStream(
@@ -142,6 +188,7 @@ class BedsideAudioMonitor:
         with self._lock:
             self._latest_score = 0.0
             self._latest_level = 0.0
+            self._latest_ac_rms = 0.0
 
     def get_score(self) -> float:
         if not self._enabled:
@@ -154,3 +201,7 @@ class BedsideAudioMonitor:
             return 0.0
         with self._lock:
             return self._latest_level
+
+    def get_gain_db(self) -> float:
+        _, gain_db = compute_amplified_level(0.0, self._sensitivity)
+        return gain_db

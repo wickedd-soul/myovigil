@@ -247,9 +247,15 @@ def create_app(db_path: Path | None = None, start_engine: bool = True) -> FastAP
     @app.post("/api/sos/test")
     def sos_test() -> dict[str, Any]:
         settings = db.get_settings()
-        notifier.play_local_chime(int(settings.get("alarmVolume", 75)), urgent=True)
+        if settings.get("localAlarmEnabled", True):
+            notifier.play_local_chime(int(settings.get("alarmVolume", 75)), urgent=True)
         if not settings.get("telegramEnabled"):
-            return {"sent": False, "mode": "local_only", "detail": "Local alarm sounded (Telegram alerts disabled)."}
+            detail = (
+                "Local alarm sounded (Telegram alerts disabled)."
+                if settings.get("localAlarmEnabled", True)
+                else "Local alarm is muted and Telegram alerts are disabled."
+            )
+            return {"sent": False, "mode": "local_only", "detail": detail}
         return notifier.send_telegram_alert(
             bot_token=settings.get("telegramBotToken", ""),
             chat_id=settings.get("telegramChat", ""),
@@ -313,7 +319,8 @@ def create_app(db_path: Path | None = None, start_engine: bool = True) -> FastAP
         if not updated:
             raise HTTPException(status_code=404, detail="Medication not found")
         settings = db.get_settings()
-        notifier.play_local_chime(int(settings.get("alarmVolume", 75)), urgent=False)
+        if settings.get("localAlarmEnabled", True):
+            notifier.play_local_chime(int(settings.get("alarmVolume", 75)), urgent=False)
         return updated
 
     @app.put("/api/checkin")

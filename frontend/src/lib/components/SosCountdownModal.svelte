@@ -1,5 +1,14 @@
 <script>
-  let { open = false, remaining = 15, remoteEnabled = false, contactName = 'Emergency Contact', onCancel, onSendNow } = $props();
+  let {
+    open = false,
+    remaining = 15,
+    localAlarmEnabled = true,
+    remoteEnabled = false,
+    contactName = 'Emergency Contact',
+    onCancel,
+    onMuteAlarm,
+    onSendNow
+  } = $props();
 </script>
 
 {#if open}
@@ -10,10 +19,14 @@
       </div>
       <h2 id="sosHeading" class="text-lg font-semibold text-slate-50">Unusual Sustained Movement Detected</h2>
       <p class="mt-2 text-sm text-slate-300">
-        {#if remoteEnabled}
+        {#if remoteEnabled && localAlarmEnabled}
           Sounding local alarm and alerting <strong>{contactName}</strong> in <strong>{remaining}</strong> seconds unless canceled.
-        {:else}
+        {:else if remoteEnabled && !localAlarmEnabled}
+          Local alarm muted — alerting <strong>{contactName}</strong> in <strong>{remaining}</strong> seconds unless canceled.
+        {:else if localAlarmEnabled}
           Sounding local safety alarm in <strong>{remaining}</strong> seconds unless canceled.
+        {:else}
+          Silent recording mode — logging event clip in <strong>{remaining}</strong> seconds unless canceled.
         {/if}
       </p>
 
@@ -25,6 +38,15 @@
         >
           I'm Awake — Cancel Alert
         </button>
+        {#if localAlarmEnabled}
+          <button
+            type="button"
+            onclick={onMuteAlarm}
+            class="rounded-xl border border-amber-500/45 bg-amber-500/15 px-4 py-2.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/25"
+          >
+            Mute Local Alarm (Stay Silent)
+          </button>
+        {/if}
         <button
           type="button"
           onclick={onSendNow}

@@ -32,6 +32,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "telegramEnabled": False,
     "telegramChat": "@family_alert_group",
     "telegramBotToken": "",
+    "localAlarmEnabled": True,
     "alarmVolume": 75,
     "nightDim": True,
 }
