@@ -28,6 +28,54 @@ export async function fetchBootstrap() {
   return null;
 }
 
+export async function fetchConnectedCameras() {
+  try {
+    return await apiJson('/api/devices/cameras');
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchConnectedMics() {
+  try {
+    return await apiJson('/api/devices/mics');
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchMicLevel() {
+  try {
+    return await apiJson('/api/devices/mic-level');
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchRecordingsStats() {
+  try {
+    return await apiJson('/api/recordings/stats');
+  } catch {
+    return null;
+  }
+}
+
+export async function openRecordingsFolderApi() {
+  try {
+    return await apiJson('/api/recordings/open', { method: 'POST' });
+  } catch {
+    return null;
+  }
+}
+
+export async function purgeRecordingsApi() {
+  try {
+    return await apiJson('/api/recordings/purge', { method: 'POST' });
+  } catch {
+    return null;
+  }
+}
+
 export async function postMonitorAction(action) {
   try {
     return await apiJson(`/api/monitor/${action}`, { method: 'POST' });

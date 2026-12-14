@@ -1,6 +1,6 @@
 import { writable } from 'svelte/store';
 
-const STORAGE_KEY = 'sleepwatch_app_state_v1';
+const STORAGE_KEY = 'sleepwatch_app_state_v2';
 
 export const defaultEvents = [
   {
@@ -10,8 +10,8 @@ export const defaultEvents = [
     dateLabel: 'Dec 13, 2026',
     timeLabel: '2:42 AM',
     durationSec: 34,
-    sosText: 'SOS Sent',
-    status: 'unreviewed', // 'unreviewed' | 'confirmed' | 'false_alarm'
+    sosText: 'Local Alarm Triggered',
+    status: 'unreviewed',
     note: '',
     daysAgo: 0
   },
@@ -26,30 +26,6 @@ export const defaultEvents = [
     status: 'unreviewed',
     note: '',
     daysAgo: 0
-  },
-  {
-    id: 'evt-3',
-    type: 'jerk',
-    badgeText: 'Brief Sudden Jerk (Silent Log)',
-    dateLabel: 'Dec 10, 2026',
-    timeLabel: '6:04 AM',
-    durationSec: 3,
-    sosText: 'Logged silently',
-    status: 'confirmed',
-    note: 'Happened 10 min after waking up; slept only 5h.',
-    daysAgo: 3
-  },
-  {
-    id: 'evt-4',
-    type: 'sustained',
-    badgeText: 'Sustained Motor Movement',
-    dateLabel: 'Dec 04, 2026',
-    timeLabel: '3:15 AM',
-    durationSec: 27,
-    sosText: 'Canceled in 9s',
-    status: 'false_alarm',
-    note: 'Was adjusting blanket while half awake.',
-    daysAgo: 9
   }
 ];
 
@@ -69,17 +45,27 @@ export const defaultState = {
     ]
   },
   settings: {
-    cameraType: 'demo', // 'demo' | 'webcam' | 'phone' | 'tapo'
+    cameraSource: 'demo',
+    networkStreamUrl: '',
     cameraIp: '192.168.1.42',
     cameraUser: 'sleepcam',
-    bedsideMicEnabled: true,
-    lighting: 'ok', // 'ok' | 'dark'
+    cameraPassword: '',
+    micDeviceIndex: -1,
+    micSensitivity: 55,
+    lighting: 'ok',
     jmeSilent: true,
     cancelWindow: 15,
     contactName: 'Mom & Dad',
+    telegramEnabled: false,
     telegramChat: '@family_alert_group',
+    telegramBotToken: '',
     alarmVolume: 75,
     nightDim: true
+  },
+  recordings: {
+    path: '',
+    fileCount: 0,
+    totalBytes: 0
   }
 };
 
@@ -98,7 +84,8 @@ function loadInitialState() {
           ? parsed.regimen.medications
           : structuredClone(defaultState.regimen.medications)
       },
-      settings: { ...defaultState.settings, ...(parsed.settings || {}) }
+      settings: { ...defaultState.settings, ...(parsed.settings || {}) },
+      recordings: { ...defaultState.recordings, ...(parsed.recordings || {}) }
     };
   } catch {
     return structuredClone(defaultState);
@@ -138,4 +125,11 @@ export function formatTime12(hhmm) {
   const suffix = h >= 12 ? 'PM' : 'AM';
   const h12 = h % 12 === 0 ? 12 : h % 12;
   return `${h12}:${mStr} ${suffix}`;
+}
+
+export function formatBytes(bytes) {
+  if (!bytes || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }

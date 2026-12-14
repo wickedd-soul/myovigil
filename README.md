@@ -34,13 +34,17 @@ npm.cmd install
 npm.cmd run build
 ```
 
-### 2. Install & Run Python Backend
+### 2. Install & Run Python Backend (or Native Desktop Window)
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+
+# Launch as a native desktop window (auto-picks free port, no browser needed):
+.\.venv\Scripts\python.exe desktop.py
+
+# Or run headless web server on port 8000:
 .\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
-Then open `http://127.0.0.1:8000/` in your browser.
 
 ### 3. Run Automated Backend Tests
 ```powershell

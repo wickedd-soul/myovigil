@@ -1,51 +1,153 @@
 <script>
-  import { formatTime12 } from '../stores.js';
+  import { onMount } from 'svelte';
+  import { FolderOpen, Trash2, RefreshCw, Mic } from '@lucide/svelte';
+  import { formatBytes } from '../stores.js';
+  import {
+    fetchConnectedCameras,
+    fetchConnectedMics,
+    fetchMicLevel
+  } from '../api.js';
 
   let {
     stateData,
+    backendLive = false,
     webcamStream = null,
     onUpdateSettings,
     onUpdateRegimen,
     onTestCamera,
     onTestAlarm,
     onTestTelegram,
-    onAddMed,
-    onRemoveMed,
+    onOpenRecordings,
+    onPurgeRecordings,
     onResetDemo
   } = $props();
 
   let cameraFeedback = $state('');
   let sosFeedback = $state('');
-  let newMedName = $state('');
-  let newMedDose = $state('');
-  let newMedTime = $state('21:00');
+  let confirmPurge = $state(false);
+  let micLevel = $state(0);
 
-  const camOptions = [
-    { id: 'demo', title: 'Demo Room Feed', sub: 'Built-in simulation' },
-    { id: 'webcam', title: 'Laptop / USB Webcam', sub: 'Test live in browser' },
-    { id: 'phone', title: 'Redmi K50i / Phone', sub: 'IP Webcam (Wi-Fi / USB)' },
-    { id: 'tapo', title: 'Imou Ranger 2 / Tapo IR', sub: 'Wired Ethernet RTSP + mic' }
-  ];
+  let cameraOptions = $state([
+    { id: 'demo', label: 'Simulated Bedroom Feed (360p · Offline Test)' },
+    { id: 'network', label: 'Network IP / RTSP Camera Stream (Custom Stream)' }
+  ]);
 
-  let needsIp = $derived(stateData.settings.cameraType === 'phone' || stateData.settings.cameraType === 'tapo');
-  let needsCreds = $derived(stateData.settings.cameraType === 'tapo');
-  let generatedUrl = $derived.by(() => {
-    const ip = stateData.settings.cameraIp || '192.168.1.42';
-    const user = stateData.settings.cameraUser || 'sleepcam';
-    if (stateData.settings.cameraType === 'phone') return `http://${ip}:8080/video`;
-    if (stateData.settings.cameraType === 'tapo') return `rtsp://${user}:••••••@${ip}:554/stream1`;
-    return '';
+  let micOptions = $state([
+    { index: -1, label: 'Disabled (Video Only)' }
+  ]);
+
+  let isNetworkCam = $derived(stateData.settings.cameraSource === 'network');
+  let micEnabled = $derived(Number(stateData.settings.micDeviceIndex) >= 0);
+
+  async function refreshHardwareDevices() {
+    if (backendLive) {
+      const [cams, mics] = await Promise.all([fetchConnectedCameras(), fetchConnectedMics()]);
+      if (Array.isArray(cams) && cams.length > 0) cameraOptions = cams;
+      if (Array.isArray(mics) && mics.length > 0) micOptions = mics;
+      return;
+    }
+
+    // Browser-native device probe fallback when running without Python backend
+    const fallbackCams = [];
+    const fallbackMics = [{ index: -1, label: 'Disabled (Video Only)' }];
+    try {
+      if (navigator.mediaDevices?.enumerateDevices) {
+        const list = await navigator.mediaDevices.enumerateDevices();
+        let camIdx = 0;
+        let micIdx = 0;
+        for (const d of list) {
+          if (d.kind === 'videoinput') {
+            fallbackCams.push({
+              id: `cam:${camIdx}`,
+              label: `${d.label || `Connected Camera #${camIdx + 1}`} (Browser Video)`
+            });
+            camIdx += 1;
+          } else if (d.kind === 'audioinput') {
+            fallbackMics.push({
+              index: micIdx,
+              label: `${d.label || `Microphone #${micIdx + 1}`} (Browser Audio)`
+            });
+            micIdx += 1;
+          }
+        }
+      }
+    } catch {
+      // Ignore permission blocks
+    }
+    fallbackCams.push(
+      { id: 'network', label: 'Network IP / RTSP Camera Stream (Custom Stream)' },
+      { id: 'demo', label: 'Simulated Bedroom Feed (360p · Offline Test)' }
+    );
+    cameraOptions = fallbackCams;
+    micOptions = fallbackMics;
+  }
+
+  onMount(() => {
+    refreshHardwareDevices();
+  });
+
+  // Live sound sensitivity bar polling while a mic is selected on Easy Setup
+  $effect(() => {
+    if (!micEnabled) {
+      micLevel = 0;
+      return;
+    }
+
+    let active = true;
+    let previewAudioCtx = null;
+    let previewStream = null;
+    let pollTimer = null;
+
+    if (backendLive) {
+      pollTimer = setInterval(async () => {
+        const res = await fetchMicLevel();
+        if (active && res) {
+          micLevel = Math.round((res.level || 0) * 100);
+        }
+      }, 240);
+    } else if (navigator.mediaDevices?.getUserMedia) {
+      (async () => {
+        try {
+          previewStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          if (!active) {
+            previewStream.getTracks().forEach((t) => t.stop());
+            return;
+          }
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          previewAudioCtx = new AudioCtx();
+          const src = previewAudioCtx.createMediaStreamSource(previewStream);
+          const analyser = previewAudioCtx.createAnalyser();
+          analyser.fftSize = 256;
+          src.connect(analyser);
+          const buf = new Uint8Array(analyser.frequencyBinCount);
+
+          pollTimer = setInterval(() => {
+            analyser.getByteTimeDomainData(buf);
+            let sum = 0;
+            for (let i = 0; i < buf.length; i++) {
+              const v = (buf[i] - 128) / 128;
+              sum += v * v;
+            }
+            const rms = Math.sqrt(sum / buf.length);
+            const gain = 0.5 + (Number(stateData.settings.micSensitivity || 55) / 100) * 2.5;
+            micLevel = Math.min(100, Math.round(rms * 240 * gain));
+          }, 150);
+        } catch {
+          micLevel = 0;
+        }
+      })();
+    }
+
+    return () => {
+      active = false;
+      clearInterval(pollTimer);
+      if (previewStream) previewStream.getTracks().forEach((t) => t.stop());
+      if (previewAudioCtx) previewAudioCtx.close().catch(() => {});
+    };
   });
 
   async function handleTestCamera() {
     cameraFeedback = await onTestCamera();
-  }
-
-  function handleAddMed() {
-    if (!newMedName.trim()) return;
-    onAddMed(newMedName.trim(), newMedDose.trim() || '1 dose', newMedTime || '21:00');
-    newMedName = '';
-    newMedDose = '';
   }
 </script>
 
@@ -54,7 +156,7 @@
     <div>
       <h1 class="text-2xl font-bold tracking-tight text-slate-50">Easy Setup</h1>
       <p class="mt-0.5 text-sm text-slate-400">
-        Configure your camera, bedside audio, emergency contacts, and prescribed regimen in plain steps.
+        Select your connected camera &amp; microphone, manage local recordings, and configure optional Telegram alerts.
       </p>
     </div>
 
@@ -68,114 +170,173 @@
   </header>
 
   <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
-    <!-- Step 1: Camera & Bedside Audio -->
+    <!-- Step 1: Connected Camera & Mic Dropdowns + Live Mic Sensitivity Bar -->
     <section class="rounded-2xl border border-slate-800/90 bg-[#131c31] p-5">
-      <div class="text-[11px] font-semibold uppercase tracking-wider text-indigo-300">Step 1 of 4</div>
-      <h2 class="mt-1 text-base font-semibold text-slate-50">Choose Your Camera &amp; Bedside Audio</h2>
-      <p class="mt-0.5 text-xs text-slate-400">
-        Pick what you have at home—a laptop webcam, a spare phone, or a wired IR camera + bedside mic.
-      </p>
-
-      <div class="mt-3.5 grid grid-cols-2 gap-2.5">
-        {#each camOptions as opt}
-          <button
-            type="button"
-            onclick={() => {
-              cameraFeedback = '';
-              onUpdateSettings({ cameraType: opt.id });
-            }}
-            class="flex flex-col rounded-xl border p-3 text-left transition {stateData.settings.cameraType === opt.id
-              ? 'border-indigo-500 bg-indigo-500/15'
-              : 'border-slate-800 bg-[#18233c] hover:border-slate-700'}"
-          >
-            <strong class="text-xs font-semibold text-slate-100">{opt.title}</strong>
-            <span class="mt-0.5 text-[11px] text-slate-400">{opt.sub}</span>
-          </button>
-        {/each}
+      <div class="flex items-center justify-between gap-2">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-indigo-300">Step 1 of 4</div>
+        <button
+          type="button"
+          onclick={refreshHardwareDevices}
+          class="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-white/[0.03] px-2.5 py-1 text-[11px] text-slate-300 hover:border-indigo-400"
+        >
+          <RefreshCw class="h-3 w-3" />
+          <span>Refresh Devices</span>
+        </button>
       </div>
 
-      {#if needsIp}
-        <div class="mt-3.5 space-y-3">
-          <div>
-            <label class="block text-xs text-slate-400" for="setupCamIp">Camera IP Address</label>
-            <input
-              id="setupCamIp"
-              type="text"
-              value={stateData.settings.cameraIp}
-              oninput={(e) => onUpdateSettings({ cameraIp: e.currentTarget.value })}
-              class="mt-1 w-full rounded-lg border border-slate-700 bg-[#0b1222] px-3 py-2 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
-            />
-          </div>
+      <h2 class="mt-1 text-base font-semibold text-slate-50">Connected Camera &amp; Microphone</h2>
+      <p class="mt-0.5 text-xs text-slate-400">
+        Shows cameras and microphones detected on your laptop along with their footage/audio quality.
+      </p>
 
-          {#if needsCreds}
-            <div class="grid grid-cols-2 gap-2.5">
+      <div class="mt-4 space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-300" for="setupCameraSelect">
+            Video Camera Source
+          </label>
+          <select
+            id="setupCameraSelect"
+            value={stateData.settings.cameraSource}
+            onchange={(e) => {
+              cameraFeedback = '';
+              onUpdateSettings({ cameraSource: e.currentTarget.value });
+            }}
+            class="mt-1.5 w-full rounded-lg border border-slate-700 bg-[#0b1222] px-3 py-2 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
+          >
+            {#each cameraOptions as cam}
+              <option value={cam.id}>{cam.label}</option>
+            {/each}
+          </select>
+        </div>
+
+        {#if isNetworkCam}
+          <div class="space-y-2.5 rounded-xl border border-slate-800 bg-[#0b1222]/60 p-3">
+            <div>
+              <label class="block text-xs text-slate-400" for="setupStreamUrl">Direct Stream URL (RTSP or HTTP, optional)</label>
+              <input
+                id="setupStreamUrl"
+                type="text"
+                value={stateData.settings.networkStreamUrl}
+                oninput={(e) => onUpdateSettings({ networkStreamUrl: e.currentTarget.value })}
+                placeholder="e.g., rtsp://user:pass@192.168.1.42:554/stream1"
+                class="mt-1 w-full rounded-lg border border-slate-700 bg-[#0b1222] px-3 py-2 text-xs text-slate-100"
+              />
+            </div>
+            <div class="grid grid-cols-3 gap-2">
               <div>
-                <label class="block text-xs text-slate-400" for="setupCamUser">Camera Username</label>
+                <label class="block text-[11px] text-slate-400" for="setupCamIp">Camera IP</label>
+                <input
+                  id="setupCamIp"
+                  type="text"
+                  value={stateData.settings.cameraIp}
+                  oninput={(e) => onUpdateSettings({ cameraIp: e.currentTarget.value })}
+                  class="mt-1 w-full rounded-lg border border-slate-700 bg-[#0b1222] px-2.5 py-1.5 text-xs text-slate-100"
+                />
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400" for="setupCamUser">Username</label>
                 <input
                   id="setupCamUser"
                   type="text"
                   value={stateData.settings.cameraUser}
                   oninput={(e) => onUpdateSettings({ cameraUser: e.currentTarget.value })}
-                  class="mt-1 w-full rounded-lg border border-slate-700 bg-[#0b1222] px-3 py-2 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
+                  class="mt-1 w-full rounded-lg border border-slate-700 bg-[#0b1222] px-2.5 py-1.5 text-xs text-slate-100"
                 />
               </div>
               <div>
-                <label class="block text-xs text-slate-400" for="setupCamPass">Camera Password</label>
+                <label class="block text-[11px] text-slate-400" for="setupCamPass">Password</label>
                 <input
                   id="setupCamPass"
                   type="password"
-                  value="••••••••"
-                  class="mt-1 w-full rounded-lg border border-slate-700 bg-[#0b1222] px-3 py-2 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
+                  value={stateData.settings.cameraPassword}
+                  oninput={(e) => onUpdateSettings({ cameraPassword: e.currentTarget.value })}
+                  class="mt-1 w-full rounded-lg border border-slate-700 bg-[#0b1222] px-2.5 py-1.5 text-xs text-slate-100"
                 />
               </div>
             </div>
-          {/if}
-
-          <div class="rounded-lg border border-slate-800 bg-[#0b1222] px-3 py-2">
-            <div class="text-[11px] text-slate-400">Auto-built local stream address:</div>
-            <code class="mt-0.5 block break-all font-mono text-xs text-indigo-300">{generatedUrl}</code>
           </div>
-        </div>
-      {/if}
-
-      <div class="mt-4 flex items-center justify-between gap-3 border-t border-slate-800 pt-3.5">
-        <div>
-          <div class="text-xs font-medium text-slate-100">Bedside Omnidirectional Mic (Optional)</div>
-          <div class="text-[11px] text-slate-400">
-            Captures breathing changes &amp; vocalizations even under heavy blankets (e.g., Boya BY-M1)
-          </div>
-        </div>
-        <label class="relative inline-flex cursor-pointer items-center">
-          <input
-            type="checkbox"
-            checked={stateData.settings.bedsideMicEnabled}
-            onchange={(e) => onUpdateSettings({ bedsideMicEnabled: e.currentTarget.checked })}
-            class="peer sr-only"
-          />
-          <span class="h-6 w-11 rounded-full bg-slate-700 transition peer-checked:bg-indigo-500 after:absolute after:top-0.5 after:left-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-5"></span>
-        </label>
-      </div>
-
-      <div class="mt-4 flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          onclick={handleTestCamera}
-          class="rounded-lg bg-indigo-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-600"
-        >
-          {webcamStream && stateData.settings.cameraType === 'webcam' ? 'Webcam Connected ✓' : 'Test Camera Connection'}
-        </button>
-        {#if cameraFeedback}
-          <span class="text-xs text-emerald-300">{cameraFeedback}</span>
         {/if}
+
+        <div class="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onclick={handleTestCamera}
+            class="rounded-lg bg-indigo-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-600"
+          >
+            {webcamStream && String(stateData.settings.cameraSource).startsWith('cam:')
+              ? 'Camera Connected ✓'
+              : 'Test Camera Connection'}
+          </button>
+          {#if cameraFeedback}
+            <span class="text-xs text-emerald-300">{cameraFeedback}</span>
+          {/if}
+        </div>
+
+        <!-- Microphone Dropdown + Live Sound Sensitivity Bar -->
+        <div class="border-t border-slate-800 pt-4">
+          <label class="block text-xs font-medium text-slate-300" for="setupMicSelect">
+            Microphone Source
+          </label>
+          <select
+            id="setupMicSelect"
+            value={Number(stateData.settings.micDeviceIndex)}
+            onchange={(e) => onUpdateSettings({ micDeviceIndex: Number(e.currentTarget.value) })}
+            class="mt-1.5 w-full rounded-lg border border-slate-700 bg-[#0b1222] px-3 py-2 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
+          >
+            {#each micOptions as mic}
+              <option value={mic.index}>{mic.label}</option>
+            {/each}
+          </select>
+
+          <div class="mt-3 rounded-xl border border-slate-800 bg-[#18233c] p-3">
+            <div class="flex items-center justify-between text-xs">
+              <span class="inline-flex items-center gap-1.5 font-medium text-slate-200">
+                <Mic class="h-3.5 w-3.5 text-indigo-300" />
+                <span>Live Sound Level Captured</span>
+              </span>
+              <span class="font-mono text-[11px] text-slate-300">
+                {micEnabled ? `${micLevel}%` : 'Mic off'}
+              </span>
+            </div>
+
+            <!-- Live sound sensitivity meter bar -->
+            <div class="relative mt-2 h-3 w-full overflow-hidden rounded-full bg-[#0b1222]">
+              <div
+                class="h-full rounded-full transition-all duration-150 {micLevel > 75
+                  ? 'bg-amber-400'
+                  : micLevel > 35
+                    ? 'bg-emerald-400'
+                    : 'bg-indigo-400'}"
+                style="width: {micEnabled ? micLevel : 0}%"
+              ></div>
+            </div>
+
+            <div class="mt-3">
+              <div class="flex justify-between text-[11px] text-slate-400">
+                <label for="setupMicSens">Mic Pickup Sensitivity</label>
+                <span>{stateData.settings.micSensitivity}%</span>
+              </div>
+              <input
+                id="setupMicSens"
+                type="range"
+                min="10"
+                max="100"
+                value={stateData.settings.micSensitivity}
+                oninput={(e) => onUpdateSettings({ micSensitivity: Number(e.currentTarget.value) })}
+                class="mt-1 w-full accent-indigo-500"
+              />
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
     <!-- Step 2: Framing & Detection Behavior -->
     <section class="rounded-2xl border border-slate-800/90 bg-[#131c31] p-5">
       <div class="text-[11px] font-semibold uppercase tracking-wider text-indigo-300">Step 2 of 4</div>
-      <h2 class="mt-1 text-base font-semibold text-slate-50">Framing &amp; Detection Behavior</h2>
+      <h2 class="mt-1 text-base font-semibold text-slate-50">Framing, Detection &amp; Sleep Target</h2>
       <p class="mt-0.5 text-xs text-slate-400">
-        Adjust how SleepWatch separates brief sudden jerks from sustained emergencies.
+        Adjust sensitivity, SOS cancel timing, and your doctor’s prescribed sleep target.
       </p>
 
       <div class="mt-4 space-y-4">
@@ -196,8 +357,8 @@
 
         <div class="flex items-center justify-between gap-4 border-t border-slate-800 pt-3.5">
           <div>
-            <div class="text-xs font-medium text-slate-100">Silent Brief-Jerk Logging (JME)</div>
-            <div class="text-[11px] text-slate-400">Record brief (&lt;5s) jerks silently for your doctor without waking caregivers</div>
+            <div class="text-xs font-medium text-slate-100">Silent Brief-Jerk Logging</div>
+            <div class="text-[11px] text-slate-400">Record brief (&lt;5s) jerks silently for your doctor without sounding alarms</div>
           </div>
           <label class="relative inline-flex cursor-pointer items-center">
             <input
@@ -211,7 +372,7 @@
         </div>
 
         <div class="border-t border-slate-800 pt-3.5">
-          <label class="block text-xs text-slate-400" for="setupCancelWin">SOS Cancel Countdown Window</label>
+          <label class="block text-xs text-slate-400" for="setupCancelWin">Alarm Cancel Countdown Window</label>
           <select
             id="setupCancelWin"
             value={String(stateData.settings.cancelWindow)}
@@ -223,38 +384,54 @@
             <option value="20">20 seconds</option>
           </select>
         </div>
+
+        <div class="grid grid-cols-3 gap-2.5 border-t border-slate-800 pt-3.5">
+          <div>
+            <label class="block text-[11px] text-slate-400" for="setupSleepTarget">Prescribed Sleep (hrs)</label>
+            <input
+              id="setupSleepTarget"
+              type="number"
+              min="4"
+              max="14"
+              step="0.5"
+              value={stateData.regimen.targetSleepHours}
+              oninput={(e) => onUpdateRegimen({ targetSleepHours: Number(e.currentTarget.value) || 8 })}
+              class="mt-1 w-full rounded-lg border border-slate-700 bg-[#0b1222] px-2.5 py-1.5 text-xs text-slate-100"
+            />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400" for="setupBedtime">Bedtime</label>
+            <input
+              id="setupBedtime"
+              type="time"
+              value={stateData.regimen.bedtime}
+              oninput={(e) => onUpdateRegimen({ bedtime: e.currentTarget.value || '23:00' })}
+              class="mt-1 w-full rounded-lg border border-slate-700 bg-[#0b1222] px-2.5 py-1.5 text-xs text-slate-100"
+            />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400" for="setupWaketime">Wake Time</label>
+            <input
+              id="setupWaketime"
+              type="time"
+              value={stateData.regimen.wakeTime}
+              oninput={(e) => onUpdateRegimen({ wakeTime: e.currentTarget.value || '07:00' })}
+              class="mt-1 w-full rounded-lg border border-slate-700 bg-[#0b1222] px-2.5 py-1.5 text-xs text-slate-100"
+            />
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- Step 3: Emergency Contacts & SOS -->
+    <!-- Step 3: Local Alarm & Optional Telegram Alerts (Telegram lives exclusively here) -->
     <section class="rounded-2xl border border-slate-800/90 bg-[#131c31] p-5 lg:col-span-2">
       <div class="text-[11px] font-semibold uppercase tracking-wider text-indigo-300">Step 3 of 4</div>
-      <h2 class="mt-1 text-base font-semibold text-slate-50">Emergency Contacts &amp; Free SOS Alerts</h2>
+      <h2 class="mt-1 text-base font-semibold text-slate-50">Local Alarm &amp; Optional Caregiver Alerts (Telegram)</h2>
       <p class="mt-0.5 text-xs text-slate-400">
-        Triggers a local alarm and Telegram message + clip if a sustained event isn’t canceled.
+        Local alarms always run offline. Optionally enable Telegram here if you want to send emergency alerts to parents or caregivers.
       </p>
 
-      <div class="mt-3.5 grid grid-cols-1 gap-3.5 md:grid-cols-3">
-        <div>
-          <label class="block text-xs text-slate-400" for="setupContactName">Primary Contact Name</label>
-          <input
-            id="setupContactName"
-            type="text"
-            value={stateData.settings.contactName}
-            oninput={(e) => onUpdateSettings({ contactName: e.currentTarget.value || 'Emergency Contact' })}
-            class="mt-1 w-full rounded-lg border border-slate-700 bg-[#0b1222] px-3 py-2 text-xs text-slate-100"
-          />
-        </div>
-        <div>
-          <label class="block text-xs text-slate-400" for="setupTelegram">Telegram Chat ID</label>
-          <input
-            id="setupTelegram"
-            type="text"
-            value={stateData.settings.telegramChat}
-            oninput={(e) => onUpdateSettings({ telegramChat: e.currentTarget.value })}
-            class="mt-1 w-full rounded-lg border border-slate-700 bg-[#0b1222] px-3 py-2 text-xs text-slate-100"
-          />
-        </div>
+      <div class="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-2">
         <div>
           <label class="block text-xs text-slate-400" for="setupVol">Local Alarm Volume ({stateData.settings.alarmVolume}%)</label>
           <input
@@ -264,10 +441,62 @@
             max="100"
             value={stateData.settings.alarmVolume}
             oninput={(e) => onUpdateSettings({ alarmVolume: Number(e.currentTarget.value) })}
-            class="mt-3 w-full accent-indigo-500"
+            class="mt-2.5 w-full accent-indigo-500"
           />
         </div>
+
+        <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#18233c] px-4 py-3">
+          <div>
+            <div class="text-xs font-semibold text-slate-100">Send Alerts via Telegram</div>
+            <div class="text-[11px] text-slate-400">Off by default for 100% air-gapped local privacy</div>
+          </div>
+          <label class="relative inline-flex cursor-pointer items-center">
+            <input
+              type="checkbox"
+              checked={stateData.settings.telegramEnabled}
+              onchange={(e) => onUpdateSettings({ telegramEnabled: e.currentTarget.checked })}
+              class="peer sr-only"
+            />
+            <span class="h-6 w-11 rounded-full bg-slate-700 transition peer-checked:bg-indigo-500 after:absolute after:top-0.5 after:left-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-5"></span>
+          </label>
+        </div>
       </div>
+
+      {#if stateData.settings.telegramEnabled}
+        <div class="mt-3.5 grid grid-cols-1 gap-3.5 rounded-xl border border-slate-800 bg-[#0b1222]/60 p-3.5 md:grid-cols-3">
+          <div>
+            <label class="block text-xs text-slate-400" for="setupContactName">Recipient / Contact Name</label>
+            <input
+              id="setupContactName"
+              type="text"
+              value={stateData.settings.contactName}
+              oninput={(e) => onUpdateSettings({ contactName: e.currentTarget.value || 'Emergency Contact' })}
+              class="mt-1 w-full rounded-lg border border-slate-700 bg-[#0b1222] px-3 py-2 text-xs text-slate-100"
+            />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400" for="setupTelegramToken">Telegram Bot Token</label>
+            <input
+              id="setupTelegramToken"
+              type="password"
+              value={stateData.settings.telegramBotToken}
+              oninput={(e) => onUpdateSettings({ telegramBotToken: e.currentTarget.value })}
+              placeholder="Paste token from @BotFather"
+              class="mt-1 w-full rounded-lg border border-slate-700 bg-[#0b1222] px-3 py-2 text-xs text-slate-100"
+            />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400" for="setupTelegram">Telegram Chat ID / Group</label>
+            <input
+              id="setupTelegram"
+              type="text"
+              value={stateData.settings.telegramChat}
+              oninput={(e) => onUpdateSettings({ telegramChat: e.currentTarget.value })}
+              class="mt-1 w-full rounded-lg border border-slate-700 bg-[#0b1222] px-3 py-2 text-xs text-slate-100"
+            />
+          </div>
+        </div>
+      {/if}
 
       <div class="mt-4 flex flex-wrap items-center gap-3">
         <button
@@ -280,115 +509,81 @@
         >
           Test Local Alarm Sound
         </button>
-        <button
-          type="button"
-          onclick={() => {
-            onTestTelegram();
-            sosFeedback = `Demo SOS sent to ${stateData.settings.contactName} (${stateData.settings.telegramChat}) ✓`;
-          }}
-          class="rounded-lg bg-indigo-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-600"
-        >
-          Send Test SOS Message (Demo)
-        </button>
+        {#if stateData.settings.telegramEnabled}
+          <button
+            type="button"
+            onclick={async () => {
+              const detail = await onTestTelegram();
+              sosFeedback = detail;
+            }}
+            class="rounded-lg bg-indigo-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-600"
+          >
+            Send Test Telegram Alert
+          </button>
+        {/if}
         {#if sosFeedback}
           <span class="text-xs text-emerald-300">{sosFeedback}</span>
         {/if}
       </div>
     </section>
 
-    <!-- Step 4: Doctor-Prescribed Medicines & Sleep Schedule -->
+    <!-- Step 4: Privacy & Local Recordings Management -->
     <section class="rounded-2xl border border-slate-800/90 bg-[#131c31] p-5 lg:col-span-2">
-      <div class="text-[11px] font-semibold uppercase tracking-wider text-indigo-300">Step 4 of 4</div>
-      <h2 class="mt-1 text-base font-semibold text-slate-50">Doctor-Prescribed Medicines &amp; Sleep Schedule</h2>
+      <div class="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">Step 4 of 4 · Privacy Control</div>
+      <h2 class="mt-1 text-base font-semibold text-slate-50">Saved Recordings Location &amp; Instant Purge</h2>
       <p class="mt-0.5 text-xs text-slate-400">
-        Match reminders and sleep alerts to what your neurologist prescribed so no dose is missed.
+        All video clips are saved strictly on this computer. Open the folder anytime or permanently erase every saved clip in one click.
       </p>
 
-      <div class="mt-3.5 grid grid-cols-1 gap-3.5 md:grid-cols-3">
-        <div>
-          <label class="block text-xs text-slate-400" for="setupSleepTarget">Prescribed Sleep (hrs/night)</label>
-          <input
-            id="setupSleepTarget"
-            type="number"
-            min="4"
-            max="14"
-            step="0.5"
-            value={stateData.regimen.targetSleepHours}
-            oninput={(e) => onUpdateRegimen({ targetSleepHours: Number(e.currentTarget.value) || 8 })}
-            class="mt-1 w-full rounded-lg border border-slate-700 bg-[#0b1222] px-3 py-2 text-xs text-slate-100"
-          />
-        </div>
-        <div>
-          <label class="block text-xs text-slate-400" for="setupBedtime">Target Bedtime</label>
-          <input
-            id="setupBedtime"
-            type="time"
-            value={stateData.regimen.bedtime}
-            oninput={(e) => onUpdateRegimen({ bedtime: e.currentTarget.value || '23:00' })}
-            class="mt-1 w-full rounded-lg border border-slate-700 bg-[#0b1222] px-3 py-2 text-xs text-slate-100"
-          />
-        </div>
-        <div>
-          <label class="block text-xs text-slate-400" for="setupWaketime">Target Wake Time</label>
-          <input
-            id="setupWaketime"
-            type="time"
-            value={stateData.regimen.wakeTime}
-            oninput={(e) => onUpdateRegimen({ wakeTime: e.currentTarget.value || '07:00' })}
-            class="mt-1 w-full rounded-lg border border-slate-700 bg-[#0b1222] px-3 py-2 text-xs text-slate-100"
-          />
-        </div>
-      </div>
-
-      <div class="mt-4 border-t border-slate-800 pt-4">
-        <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-          <strong class="text-xs font-semibold text-slate-100">Prescribed Medication Schedule</strong>
-          <span class="text-[11px] text-slate-400">Reminders chime gently and flag pending doses in Tonight</span>
+      <div class="mt-3.5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-800 bg-[#18233c] p-4">
+        <div class="min-w-0 flex-1">
+          <div class="text-xs font-semibold text-slate-100">
+            {stateData.recordings?.fileCount || 0} saved {(stateData.recordings?.fileCount || 0) === 1 ? 'clip' : 'clips'} · {formatBytes(stateData.recordings?.totalBytes || 0)}
+          </div>
+          <div class="mt-0.5 truncate font-mono text-[11px] text-slate-400">
+            {stateData.recordings?.path || 'Local recordings folder (available when Python engine is running)'}
+          </div>
         </div>
 
-        <div class="space-y-2">
-          {#each stateData.regimen.medications as med (med.id)}
-            <div class="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-[#18233c] px-3.5 py-2.5">
-              <div>
-                <div class="text-xs font-semibold text-slate-100">{med.name} · {med.dose}</div>
-                <div class="text-[11px] text-slate-400">Daily reminder at {formatTime12(med.time)}</div>
-              </div>
-              <button
-                type="button"
-                onclick={() => onRemoveMed(med.id)}
-                class="rounded-lg border border-slate-700 bg-white/[0.04] px-2.5 py-1 text-xs text-slate-300 hover:text-white"
-              >
-                Remove
-              </button>
-            </div>
-          {/each}
-        </div>
-
-        <div class="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-12">
-          <input
-            type="text"
-            bind:value={newMedName}
-            placeholder="Medicine name (e.g., Levetiracetam)"
-            class="rounded-lg border border-slate-700 bg-[#0b1222] px-3 py-2 text-xs text-slate-100 md:col-span-5"
-          />
-          <input
-            type="text"
-            bind:value={newMedDose}
-            placeholder="Dosage (e.g., 500 mg)"
-            class="rounded-lg border border-slate-700 bg-[#0b1222] px-3 py-2 text-xs text-slate-100 md:col-span-3"
-          />
-          <input
-            type="time"
-            bind:value={newMedTime}
-            class="rounded-lg border border-slate-700 bg-[#0b1222] px-3 py-2 text-xs text-slate-100 md:col-span-2"
-          />
+        <div class="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onclick={handleAddMed}
-            class="rounded-lg bg-indigo-500 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-600 md:col-span-2"
+            onclick={onOpenRecordings}
+            class="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-[#0b1222] px-3.5 py-2 text-xs font-medium text-slate-100 hover:border-indigo-400"
           >
-            + Add Dose
+            <FolderOpen class="h-3.5 w-3.5 text-indigo-300" />
+            <span>Open Recordings Folder</span>
           </button>
+
+          {#if !confirmPurge}
+            <button
+              type="button"
+              onclick={() => (confirmPurge = true)}
+              class="inline-flex items-center gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/20"
+            >
+              <Trash2 class="h-3.5 w-3.5" />
+              <span>Purge All Recordings</span>
+            </button>
+          {:else}
+            <button
+              type="button"
+              onclick={() => {
+                confirmPurge = false;
+                onPurgeRecordings();
+              }}
+              class="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700"
+            >
+              <Trash2 class="h-3.5 w-3.5" />
+              <span>Confirm Permanent Delete</span>
+            </button>
+            <button
+              type="button"
+              onclick={() => (confirmPurge = false)}
+              class="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300"
+            >
+              Cancel
+            </button>
+          {/if}
         </div>
       </div>
     </section>

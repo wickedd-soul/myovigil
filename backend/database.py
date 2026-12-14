@@ -17,16 +17,19 @@ from typing import Any
 from .config import ALGORITHM_VERSION, DB_PATH, ensure_runtime_dirs
 
 DEFAULT_SETTINGS: dict[str, Any] = {
-    "cameraType": "demo",
+    "cameraSource": "demo",  # "demo" | "cam:0" | "cam:1" | ... | "network"
+    "networkStreamUrl": "",
     "cameraIp": "192.168.1.42",
     "cameraUser": "sleepcam",
     "cameraPassword": "",
     "testVideoPath": "",
-    "bedsideMicEnabled": True,
+    "micDeviceIndex": -1,  # -1 = disabled/video-only, >=0 = audio input device index
+    "micSensitivity": 55,  # 1..100
     "lighting": "ok",
     "jmeSilent": True,
     "cancelWindow": 15,
     "contactName": "Mom & Dad",
+    "telegramEnabled": False,
     "telegramChat": "@family_alert_group",
     "telegramBotToken": "",
     "alarmVolume": 75,
@@ -76,7 +79,8 @@ class Database:
                     dose TEXT NOT NULL,
                     time TEXT NOT NULL,
                     status TEXT NOT NULL DEFAULT 'upcoming',
-                    last_taken_date TEXT DEFAULT ''
+                    last_taken_date TEXT DEFAULT '',
+                    last_reminded_date TEXT DEFAULT ''
                 );
 
                 CREATE TABLE IF NOT EXISTS checkins (
@@ -104,6 +108,10 @@ class Database:
                 );
                 """
             )
+            # Safe migration if DB was created before last_reminded_date existed
+            cols = [r["name"] for r in conn.execute("PRAGMA table_info(medications)").fetchall()]
+            if "last_reminded_date" not in cols:
+                conn.execute("ALTER TABLE medications ADD COLUMN last_reminded_date TEXT DEFAULT ''")
 
     def _seed_defaults(self) -> None:
         with self._lock, self._connect() as conn:
@@ -158,7 +166,7 @@ class Database:
             meds = [
                 dict(r)
                 for r in conn.execute(
-                    "SELECT id, name, dose, time, status FROM medications ORDER BY time ASC"
+                    "SELECT id, name, dose, time, status, last_taken_date, last_reminded_date FROM medications ORDER BY time ASC"
                 ).fetchall()
             ]
         reg["medications"] = meds
@@ -182,23 +190,37 @@ class Database:
                 "INSERT INTO medications (id, name, dose, time, status) VALUES (?, ?, ?, ?, 'upcoming')",
                 (med_id, name.strip(), dose.strip() or "1 dose", time_str or "21:00"),
             )
-        return {"id": med_id, "name": name.strip(), "dose": dose.strip() or "1 dose", "time": time_str, "status": "upcoming"}
+        return {
+            "id": med_id,
+            "name": name.strip(),
+            "dose": dose.strip() or "1 dose",
+            "time": time_str,
+            "status": "upcoming",
+        }
 
     def remove_medication(self, med_id: str) -> None:
         with self._lock, self._connect() as conn:
             conn.execute("DELETE FROM medications WHERE id = ?", (med_id,))
 
-    def set_medication_status(self, med_id: str, status: str) -> dict[str, Any] | None:
+    def set_medication_status(
+        self,
+        med_id: str,
+        status: str,
+        *,
+        reminded_today: bool = False,
+    ) -> dict[str, Any] | None:
         today = date.today().isoformat()
         with self._lock, self._connect() as conn:
             row = conn.execute(
-                "SELECT id, name, dose, time, status FROM medications WHERE id = ?", (med_id,)
+                "SELECT id, name, dose, time, status, last_reminded_date FROM medications WHERE id = ?",
+                (med_id,),
             ).fetchone()
             if not row:
                 return None
+            last_rem = today if reminded_today else (row["last_reminded_date"] or "")
             conn.execute(
-                "UPDATE medications SET status = ?, last_taken_date = ? WHERE id = ?",
-                (status, today if status == "taken" else "", med_id),
+                "UPDATE medications SET status = ?, last_taken_date = ?, last_reminded_date = ? WHERE id = ?",
+                (status, today if status == "taken" else "", last_rem, med_id),
             )
             updated = conn.execute(
                 "SELECT id, name, dose, time, status FROM medications WHERE id = ?", (med_id,)
@@ -339,3 +361,8 @@ class Database:
                 (new_status, new_note, new_sos, event_id),
             )
         return self.get_event(event_id)
+
+    def clear_clip_references(self) -> None:
+        """Clear saved clip filenames after user purges recordings for privacy."""
+        with self._lock, self._connect() as conn:
+            conn.execute("UPDATE events SET clip_filename = ''")

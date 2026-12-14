@@ -11,6 +11,9 @@
   import { playChime } from './lib/audio.js';
   import {
     fetchBootstrap,
+    fetchRecordingsStats,
+    openRecordingsFolderApi,
+    purgeRecordingsApi,
     postMonitorAction,
     postSimulate,
     postSosCancel,
@@ -59,7 +62,8 @@
           events: boot.events || [],
           regimen: boot.regimen || structuredClone(defaultState.regimen),
           checkin: boot.checkin || structuredClone(defaultState.checkin),
-          settings: { ...defaultState.settings, ...(boot.settings || {}) }
+          settings: { ...defaultState.settings, ...(boot.settings || {}) },
+          recordings: boot.recordings || structuredClone(defaultState.recordings)
         });
         isWatching = Boolean(boot.status?.isWatching);
         watchSeconds = Number(boot.status?.elapsedSec || 0);
@@ -89,9 +93,20 @@
       isWatching = Boolean(msg.isWatching);
     } else if (msg.type === 'event_logged' && msg.event) {
       upsertEvent(msg.event);
+      refreshRecordings();
       notify('New movement event saved with 30s pre-onset clip.');
+    } else if (msg.type === 'dose_due' && msg.med) {
+      appState.update((s) => ({
+        ...s,
+        regimen: {
+          ...s.regimen,
+          medications: s.regimen.medications.map((m) => (m.id === msg.med.id ? msg.med : m))
+        }
+      }));
+      notify(`Dose Reminder: ${msg.med.name} (${msg.med.dose}) is due now!`);
     } else if (msg.type === 'sos_countdown' && msg.sos) {
       if (msg.event) upsertEvent(msg.event);
+      refreshRecordings();
       sosRemaining = msg.sos.remaining;
       sosOpen = true;
     } else if (msg.type === 'sos_tick' && msg.sos) {
@@ -99,11 +114,19 @@
     } else if (msg.type === 'sos_canceled') {
       if (msg.event) upsertEvent(msg.event);
       sosOpen = false;
-      notify('SOS alert canceled cleanly — marked as false alarm.');
+      notify('Alert canceled cleanly — marked as false alarm.');
     } else if (msg.type === 'sos_sent') {
       if (msg.event) upsertEvent(msg.event);
       sosOpen = false;
-      notify(`SOS alert dispatched (${msg.event?.sosText || 'Alarm Active'})!`);
+      notify(`Safety alert dispatched (${msg.event?.sosText || 'Alarm Active'})!`);
+    }
+  }
+
+  async function refreshRecordings() {
+    if (!$backendStatus.connected) return;
+    const stats = await fetchRecordingsStats();
+    if (stats) {
+      appState.update((s) => ({ ...s, recordings: stats }));
     }
   }
 
@@ -150,7 +173,7 @@
   }
 
   function updateSettings(patch) {
-    if (patch.cameraType && patch.cameraType !== 'webcam') {
+    if (patch.cameraSource && !String(patch.cameraSource).startsWith('cam:')) {
       stopWebcam();
     }
     appState.update((s) => ({
@@ -243,7 +266,7 @@
         medications: [...s.regimen.medications, med]
       }
     }));
-    notify(`Added ${name} (${dose}) at ${formatTime12(time)}.`);
+    notify(`Scheduled ${name} (${dose}) at ${formatTime12(time)}.`);
   }
 
   async function removeMed(id) {
@@ -257,7 +280,7 @@
         medications: s.regimen.medications.filter((m) => m.id !== id)
       }
     }));
-    notify('Medication removed from schedule.');
+    notify('Dose removed from schedule.');
   }
 
   async function startSosCountdown() {
@@ -265,6 +288,7 @@
       const res = await postSimulate('sustained');
       if (res?.event) {
         upsertEvent(res.event);
+        if (res.recordings) appState.update((s) => ({ ...s, recordings: res.recordings }));
         if (res.status?.pendingSos) {
           sosRemaining = res.status.pendingSos.remaining;
           sosOpen = true;
@@ -295,7 +319,7 @@
       const res = canceled ? await postSosCancel() : await postSosTrigger();
       if (res?.event) upsertEvent(res.event);
       sosOpen = false;
-      notify(canceled ? 'SOS alert canceled cleanly.' : 'SOS alert triggered.');
+      notify(canceled ? 'Alert canceled cleanly.' : 'Safety alert triggered.');
       return;
     }
 
@@ -312,17 +336,17 @@
       dateLabel: 'Today (Demo)',
       timeLabel,
       durationSec: 26,
-      sosText: canceled ? `Canceled (${elapsed}s)` : `SOS Sent to ${contact}`,
+      sosText: canceled
+        ? `Canceled (${elapsed}s)`
+        : $appState.settings.telegramEnabled
+          ? `Alert Sent (${contact})`
+          : 'Local Alarm Triggered',
       status: canceled ? 'false_alarm' : 'unreviewed',
-      note: canceled ? 'Canceled during awake check.' : 'Simulated SOS clip + Telegram alert.',
+      note: canceled ? 'Canceled during awake check.' : 'Simulated safety alert.',
       daysAgo: 0
     });
 
-    notify(
-      canceled
-        ? 'SOS alert canceled cleanly — logged as false alarm.'
-        : `Demo SOS sent to ${contact} (${$appState.settings.telegramChat}) with 30s pre-onset clip!`
-    );
+    notify(canceled ? 'Alert canceled cleanly — logged as false alarm.' : 'Safety alert triggered.');
   }
 
   async function simulateJerk() {
@@ -330,7 +354,8 @@
       const res = await postSimulate('jerk');
       if (res?.event) {
         upsertEvent(res.event);
-        notify('Brief sudden jerk logged with MP4 clip (no SOS triggered).');
+        if (res.recordings) appState.update((s) => ({ ...s, recordings: res.recordings }));
+        notify('Brief sudden jerk logged with MP4 clip (no alarm triggered).');
         return;
       }
     }
@@ -349,13 +374,13 @@
       note: '',
       daysAgo: 0
     });
-    notify('Brief sudden jerk logged silently into Morning Review (no SOS triggered).');
+    notify('Brief sudden jerk logged silently into Morning Review.');
   }
 
   async function simulateDoseDue() {
     const meds = $appState.regimen.medications;
     if (meds.length === 0) {
-      notify('Add a prescribed medicine in Easy Setup first.');
+      notify('Schedule a dose on the Tonight page first.');
       return;
     }
     const target = meds.find((m) => m.status !== 'due') || meds[0];
@@ -377,14 +402,14 @@
   }
 
   async function testCameraConnection() {
-    if ($backendStatus.connected && $appState.settings.cameraType !== 'webcam') {
+    if ($backendStatus.connected && $appState.settings.cameraSource !== 'demo') {
       const res = await testCameraApi($appState.settings);
       if (res) {
         notify(res.message);
         return res.message;
       }
     }
-    if ($appState.settings.cameraType === 'webcam') {
+    if (String($appState.settings.cameraSource).startsWith('cam:') && !$backendStatus.connected) {
       if (!navigator.mediaDevices?.getUserMedia) {
         return 'Browser webcam API unavailable here.';
       }
@@ -393,11 +418,45 @@
         notify('Live webcam connected — check Tonight tab.');
         return 'Live webcam connected! Check the Tonight tab.';
       } catch {
-        return 'Webcam permission denied or unavailable — staying on Demo Room Feed.';
+        return 'Webcam permission denied or unavailable.';
       }
     }
-    notify('Camera connection verified (Local Preview Mode).');
+    notify('Camera connection verified.');
     return 'Connection verified ✓';
+  }
+
+  async function handleOpenRecordings() {
+    if (!$backendStatus.connected) {
+      notify('Start the Python backend to open your local recordings folder directly.');
+      return;
+    }
+    const res = await openRecordingsFolderApi();
+    if (res?.ok) {
+      notify(`Opened recordings folder: ${res.path}`);
+    } else {
+      notify('Could not open folder automatically.');
+    }
+  }
+
+  async function handlePurgeRecordings() {
+    if ($backendStatus.connected) {
+      const res = await purgeRecordingsApi();
+      if (res?.ok) {
+        appState.update((s) => ({
+          ...s,
+          recordings: res.recordings,
+          events: s.events.map((ev) => ({ ...ev, clipUrl: '', clipFilename: '' }))
+        }));
+        notify(`Purged ${res.deletedFiles} saved video ${res.deletedFiles === 1 ? 'clip' : 'clips'} from disk.`);
+        return;
+      }
+    }
+    appState.update((s) => ({
+      ...s,
+      recordings: { ...s.recordings, fileCount: 0, totalBytes: 0 },
+      events: s.events.map((ev) => ({ ...ev, clipUrl: '', clipFilename: '' }))
+    }));
+    notify('All saved recording references purged.');
   }
 
   function downloadJsonReport() {
@@ -455,6 +514,8 @@
           onPlayClip={(id) => (activeClipId = id)}
           onMarkEvent={markEvent}
           onToggleMed={toggleMed}
+          onAddMed={addMed}
+          onRemoveMed={removeMed}
           onUpdateSleep={(hrs) => {
             const clamped = Math.max(0, Math.min(16, hrs || 0));
             appState.update((s) => ({
@@ -476,8 +537,11 @@
       {:else if activeTab === 'review'}
         <MorningReviewView
           events={$appState.events}
+          recordings={$appState.recordings}
           onPlayClip={(id) => (activeClipId = id)}
           onMarkEvent={markEvent}
+          onOpenRecordings={handleOpenRecordings}
+          onPurgeRecordings={handlePurgeRecordings}
         />
       {:else if activeTab === 'report'}
         <DoctorReportView
@@ -487,6 +551,7 @@
       {:else if activeTab === 'setup'}
         <EasySetupView
           stateData={$appState}
+          backendLive={$backendStatus.connected}
           {webcamStream}
           onUpdateSettings={updateSettings}
           onUpdateRegimen={updateRegimen}
@@ -498,13 +563,16 @@
           onTestTelegram={async () => {
             if ($backendStatus.connected) {
               const res = await postSosTest();
-              notify(res?.detail || 'Test SOS executed.');
-            } else {
-              notify(`Test Telegram SOS preview sent to ${$appState.settings.contactName}`);
+              const msg = res?.detail || 'Test Telegram executed.';
+              notify(msg);
+              return msg;
             }
+            const msg = `Test Telegram alert preview sent to ${$appState.settings.contactName}`;
+            notify(msg);
+            return msg;
           }}
-          onAddMed={addMed}
-          onRemoveMed={removeMed}
+          onOpenRecordings={handleOpenRecordings}
+          onPurgeRecordings={handlePurgeRecordings}
           onResetDemo={resetDemoData}
         />
       {/if}
@@ -526,6 +594,7 @@
 <SosCountdownModal
   open={sosOpen}
   remaining={sosRemaining}
+  remoteEnabled={$appState.settings.telegramEnabled}
   contactName={$appState.settings.contactName}
   onCancel={() => finishSos(true)}
   onSendNow={() => finishSos(false)}

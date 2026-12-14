@@ -1,9 +1,18 @@
 <script>
-  import { Play } from '@lucide/svelte';
+  import { Play, FolderOpen, Trash2 } from '@lucide/svelte';
+  import { formatBytes } from '../stores.js';
 
-  let { events = [], onPlayClip, onMarkEvent } = $props();
+  let {
+    events = [],
+    recordings = { path: '', fileCount: 0, totalBytes: 0 },
+    onPlayClip,
+    onMarkEvent,
+    onOpenRecordings,
+    onPurgeRecordings
+  } = $props();
 
   let activeFilter = $state('all');
+  let confirmPurge = $state(false);
 
   const filters = [
     { id: 'all', label: 'All' },
@@ -54,6 +63,52 @@
       {/each}
     </div>
   </header>
+
+  <!-- Privacy & Saved Clips quick bar -->
+  <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/90 bg-[#131c31] px-5 py-3.5">
+    <div class="text-xs text-slate-300">
+      <strong class="text-slate-100">Local Recordings Privacy:</strong>
+      {recordings.fileCount || 0} saved {(recordings.fileCount || 0) === 1 ? 'clip' : 'clips'} ({formatBytes(recordings.totalBytes || 0)})
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onclick={onOpenRecordings}
+        class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#18233c] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-indigo-400"
+      >
+        <FolderOpen class="h-3.5 w-3.5 text-indigo-300" />
+        <span>Open Folder</span>
+      </button>
+      {#if !confirmPurge}
+        <button
+          type="button"
+          onclick={() => (confirmPurge = true)}
+          class="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/20"
+        >
+          <Trash2 class="h-3.5 w-3.5" />
+          <span>Purge Clips</span>
+        </button>
+      {:else}
+        <button
+          type="button"
+          onclick={() => {
+            confirmPurge = false;
+            onPurgeRecordings();
+          }}
+          class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700"
+        >
+          Confirm Delete All
+        </button>
+        <button
+          type="button"
+          onclick={() => (confirmPurge = false)}
+          class="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300"
+        >
+          Cancel
+        </button>
+      {/if}
+    </div>
+  </div>
 
   <div class="rounded-2xl border border-slate-800/90 bg-[#131c31] p-5">
     {#if filteredEvents.length === 0}

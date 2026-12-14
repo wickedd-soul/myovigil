@@ -1,5 +1,5 @@
 <script>
-  import { Play, Square, ChevronDown, Check, Sparkles } from '@lucide/svelte';
+  import { Play, Square, ChevronDown, Check, Sparkles, Plus, Trash2 } from '@lucide/svelte';
   import BedroomPreview from './BedroomPreview.svelte';
   import { formatTime12 } from '../stores.js';
 
@@ -16,6 +16,8 @@
     onPlayClip,
     onMarkEvent,
     onToggleMed,
+    onAddMed,
+    onRemoveMed,
     onUpdateSleep,
     onSetGroggy,
     onToggleNightDim,
@@ -26,6 +28,10 @@
   } = $props();
 
   let simMenuOpen = $state(false);
+  let showAddDose = $state(false);
+  let newMedName = $state('');
+  let newMedDose = $state('');
+  let newMedTime = $state('21:00');
 
   let isDark = $derived(stateData.settings.lighting === 'dark');
   let meds = $derived(stateData.regimen.medications);
@@ -39,11 +45,10 @@
   let metSleepTarget = $derived(actualSleep >= targetSleep - 0.5);
 
   let cameraLabel = $derived.by(() => {
-    const t = stateData.settings.cameraType;
-    if (t === 'webcam') return webcamStream ? 'Live Laptop Webcam' : 'Webcam (Ready)';
-    if (t === 'phone') return `Redmi K50i (${stateData.settings.cameraIp})`;
-    if (t === 'tapo') return `Imou / Tapo IR (${stateData.settings.cameraIp})`;
-    return 'Demo IR Room Feed';
+    const src = String(stateData.settings.cameraSource || 'demo');
+    if (src.startsWith('cam:')) return webcamStream ? 'Live Connected Camera' : `Camera #${Number(src.split(':')[1]) + 1}`;
+    if (src === 'network') return `Network Stream (${stateData.settings.cameraIp})`;
+    return 'Simulated Bedroom Feed';
   });
 
   function formatHMS(sec) {
@@ -58,10 +63,18 @@
     if (status === 'false_alarm') return 'False Alarm';
     return 'Needs Review';
   }
+
+  function handleQuickAddDose() {
+    if (!newMedName.trim()) return;
+    onAddMed(newMedName.trim(), newMedDose.trim() || '1 dose', newMedTime || '21:00');
+    newMedName = '';
+    newMedDose = '';
+    showAddDose = false;
+  }
 </script>
 
 <div class="space-y-5">
-  <!-- Header & Readiness Pills -->
+  <!-- Header & Readiness Pills (No Telegram branding on main page) -->
   <header class="flex flex-wrap items-start justify-between gap-4">
     <div>
       <h1 class="text-2xl font-bold tracking-tight text-slate-50">Tonight's Sleep Watch</h1>
@@ -75,7 +88,7 @@
         class="inline-flex items-center gap-2 rounded-full border border-slate-800 bg-[#131c31] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-600"
       >
         <span class="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_0_3px_rgba(16,185,129,0.18)]"></span>
-        <span>Camera Connected</span>
+        <span>Camera Ready</span>
       </button>
 
       <button
@@ -98,13 +111,11 @@
         class="inline-flex items-center gap-2 rounded-full border border-slate-800 bg-[#131c31] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-600"
       >
         <span class="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_0_3px_rgba(16,185,129,0.18)]"></span>
-        <span>SOS Ready ({stateData.settings.contactName})</span>
+        <span>Local Alarm Ready</span>
       </button>
 
-      <button
-        type="button"
-        onclick={onOpenSetup}
-        class="inline-flex items-center gap-2 rounded-full border border-slate-800 bg-[#131c31] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-600"
+      <div
+        class="inline-flex items-center gap-2 rounded-full border border-slate-800 bg-[#131c31] px-3 py-1.5 text-xs font-medium text-slate-200"
       >
         <span
           class="h-2 w-2 rounded-full {dueCount > 0
@@ -112,9 +123,8 @@
             : 'bg-emerald-400 shadow-[0_0_0_3px_rgba(16,185,129,0.18)]'}"
         ></span>
         <span>{dueCount > 0 ? `${dueCount} Dose Due!` : `Meds On Track (${takenCount}/${meds.length})`}</span>
-      </button>
+      </div>
 
-      <!-- Discreet Simulator Menu (works in both Local Preview & Python Engine modes) -->
       <div class="relative">
         <button
           type="button"
@@ -225,7 +235,7 @@
       </div>
     </section>
 
-    <!-- Right Card: Last Night · Morning Review & Prescribed Regimen -->
+    <!-- Right Card: Last Night · Morning Review & Home Dose Scheduler -->
     <section class="rounded-2xl border border-slate-800/90 bg-[#131c31] p-5 lg:col-span-6">
       <div class="mb-4 flex items-start justify-between gap-3">
         <div>
@@ -314,43 +324,97 @@
         {/each}
       </div>
 
-      <!-- Prescribed Meds & Sleep Check-in -->
+      <!-- Home Page Dose Scheduler & Sleep Check-in -->
       <div class="mt-3.5 rounded-xl border border-slate-800 bg-[#18233c] p-3.5">
         <div class="mb-2.5 flex items-center justify-between gap-2">
-          <span class="text-xs font-semibold text-slate-100">Prescribed Meds &amp; Sleep Check-in</span>
-          <span class="text-[11px] text-slate-400">Doctor-prescribed targets</span>
+          <div>
+            <span class="text-xs font-semibold text-slate-100">Dose Scheduler &amp; Sleep Check-in</span>
+            <span class="ml-2 text-[11px] text-slate-400">Auto-chimes at scheduled times</span>
+          </div>
+          <button
+            type="button"
+            onclick={() => (showAddDose = !showAddDose)}
+            class="inline-flex items-center gap-1 rounded-lg border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-1 text-[11px] font-medium text-indigo-200 hover:bg-indigo-500/25"
+          >
+            <Plus class="h-3 w-3" />
+            <span>{showAddDose ? 'Close' : 'Schedule Dose'}</span>
+          </button>
         </div>
 
-        <div class="space-y-2">
-          {#each meds as med (med.id)}
-            <div
-              class="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 {med.status === 'due'
-                ? 'border-amber-500/55 bg-amber-500/10'
-                : 'border-slate-800 bg-[#0b1120]/55'}"
+        {#if showAddDose}
+          <div class="mb-3 grid grid-cols-1 gap-2 rounded-lg border border-slate-700 bg-[#0b1120]/70 p-2.5 sm:grid-cols-12">
+            <input
+              type="text"
+              bind:value={newMedName}
+              placeholder="Medicine (e.g., Valproate)"
+              class="rounded-lg border border-slate-700 bg-[#0b1222] px-2.5 py-1.5 text-xs text-slate-100 sm:col-span-5"
+            />
+            <input
+              type="text"
+              bind:value={newMedDose}
+              placeholder="Dose (e.g., 250 mg)"
+              class="rounded-lg border border-slate-700 bg-[#0b1222] px-2.5 py-1.5 text-xs text-slate-100 sm:col-span-3"
+            />
+            <input
+              type="time"
+              bind:value={newMedTime}
+              class="rounded-lg border border-slate-700 bg-[#0b1222] px-2 py-1.5 text-xs text-slate-100 sm:col-span-2"
+            />
+            <button
+              type="button"
+              onclick={handleQuickAddDose}
+              class="rounded-lg bg-indigo-500 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-600 sm:col-span-2"
             >
-              <div class="min-w-0">
-                <div class="text-xs font-semibold text-slate-100">{med.name} · {med.dose}</div>
-                <div class="text-[11px] text-slate-400">
-                  Scheduled {formatTime12(med.time)} ·
-                  {med.status === 'due' ? 'Due now — tap to confirm' : med.status === 'taken' ? 'Taken today ✓' : 'Upcoming'}
+              Add
+            </button>
+          </div>
+        {/if}
+
+        <div class="space-y-2">
+          {#if meds.length === 0}
+            <div class="text-xs text-slate-400">No doses scheduled yet. Click "Schedule Dose" above to add one.</div>
+          {:else}
+            {#each meds as med (med.id)}
+              <div
+                class="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 {med.status === 'due'
+                  ? 'border-amber-500/55 bg-amber-500/10'
+                  : 'border-slate-800 bg-[#0b1120]/55'}"
+              >
+                <div class="min-w-0 flex-1">
+                  <div class="text-xs font-semibold text-slate-100">{med.name} · {med.dose}</div>
+                  <div class="text-[11px] text-slate-400">
+                    Scheduled {formatTime12(med.time)} ·
+                    {med.status === 'due' ? 'Due now — tap to confirm' : med.status === 'taken' ? 'Taken today ✓' : 'Upcoming'}
+                  </div>
+                </div>
+                <div class="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onclick={() => onToggleMed(med.id)}
+                    class="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition {med.status === 'taken'
+                      ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                      : 'border-slate-600 bg-white/5 text-slate-200 hover:border-indigo-400'}"
+                  >
+                    {#if med.status === 'taken'}
+                      <Check class="h-3 w-3" />
+                      <span>Taken</span>
+                    {:else}
+                      <span>Mark Taken</span>
+                    {/if}
+                  </button>
+                  <button
+                    type="button"
+                    onclick={() => onRemoveMed(med.id)}
+                    title="Remove scheduled dose"
+                    aria-label="Remove {med.name}"
+                    class="rounded-lg border border-slate-700/80 bg-white/[0.03] p-1.5 text-slate-400 hover:text-rose-300"
+                  >
+                    <Trash2 class="h-3.5 w-3.5" />
+                  </button>
                 </div>
               </div>
-              <button
-                type="button"
-                onclick={() => onToggleMed(med.id)}
-                class="inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition {med.status === 'taken'
-                  ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
-                  : 'border-slate-600 bg-white/5 text-slate-200 hover:border-indigo-400'}"
-              >
-                {#if med.status === 'taken'}
-                  <Check class="h-3 w-3" />
-                  <span>Taken</span>
-                {:else}
-                  <span>Mark Taken</span>
-                {/if}
-              </button>
-            </div>
-          {/each}
+            {/each}
+          {/if}
         </div>
 
         <div class="mt-3 space-y-2 border-t border-slate-800 pt-2.5">

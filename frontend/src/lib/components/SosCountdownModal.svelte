@@ -1,5 +1,5 @@
 <script>
-  let { open = false, remaining = 15, contactName = 'Mom & Dad', onCancel, onSendNow } = $props();
+  let { open = false, remaining = 15, remoteEnabled = false, contactName = 'Emergency Contact', onCancel, onSendNow } = $props();
 </script>
 
 {#if open}
@@ -10,7 +10,11 @@
       </div>
       <h2 id="sosHeading" class="text-lg font-semibold text-slate-50">Unusual Sustained Movement Detected</h2>
       <p class="mt-2 text-sm text-slate-300">
-        Alerting <strong>{contactName}</strong> via local alarm &amp; Telegram in <strong>{remaining}</strong> seconds unless canceled.
+        {#if remoteEnabled}
+          Sounding local alarm and alerting <strong>{contactName}</strong> in <strong>{remaining}</strong> seconds unless canceled.
+        {:else}
+          Sounding local safety alarm in <strong>{remaining}</strong> seconds unless canceled.
+        {/if}
       </p>
 
       <div class="mt-5 flex flex-col gap-2.5">
@@ -26,7 +30,7 @@
           onclick={onSendNow}
           class="rounded-xl border border-slate-700 bg-white/[0.04] px-4 py-2.5 text-xs font-medium text-slate-300 hover:bg-white/[0.08]"
         >
-          Send SOS Immediately (Demo)
+          Trigger Alert Immediately (Demo)
         </button>
       </div>
     </div>

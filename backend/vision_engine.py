@@ -1,16 +1,19 @@
 """
-Threaded camera ingestion, synthetic bedroom demo feed, MediaPipe Pose + motion analysis,
-30s rolling ring buffer, and SOS alert orchestration.
+Threaded camera ingestion, hardware camera probing, synthetic demo bedroom feed,
+MediaPipe Pose + motion analysis, 30s rolling ring buffer, dose scheduler, and SOS alerts.
 Copyright (c) 2026 Amrendra Kumar (wickedd-soul).
 """
 
 from __future__ import annotations
 
+import json
 import math
 import os
+import subprocess
+import sys
 import threading
 import time
-from pathlib import Path
+from datetime import date, datetime
 from typing import Any, Callable
 
 import cv2
@@ -24,22 +27,113 @@ from .notifier import Notifier
 from .ring_buffer import RollingVideoBuffer
 
 
+def _friendly_camera_names() -> list[str]:
+    """Best-effort OS query for connected camera names (Windows WMI / macOS system_profiler)."""
+    names: list[str] = []
+    try:
+        if sys.platform == "win32":
+            cmd = (
+                "Get-CimInstance Win32_PnPEntity -ErrorAction SilentlyContinue "
+                "| Where-Object { $_.PNPClass -in @('Camera','Image') -and $_.Status -eq 'OK' } "
+                "| Select-Object -ExpandProperty Name | ConvertTo-Json -Compress"
+            )
+            res = subprocess.run(
+                ["powershell", "-NoProfile", "-Command", cmd],
+                capture_output=True,
+                text=True,
+                timeout=4,
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                parsed = json.loads(res.stdout)
+                if isinstance(parsed, str):
+                    names = [parsed]
+                elif isinstance(parsed, list):
+                    names = [str(x) for x in parsed if x]
+        elif sys.platform == "darwin":
+            res = subprocess.run(
+                ["system_profiler", "SPCameraDataType", "-json"],
+                capture_output=True,
+                text=True,
+                timeout=4,
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                parsed = json.loads(res.stdout)
+                for cam in parsed.get("SPCameraDataType", []):
+                    if cam.get("_name"):
+                        names.append(str(cam["_name"]))
+    except Exception:
+        pass
+    return names
+
+
+def _quality_label(width: int, height: int, fps: float) -> str:
+    if height >= 2160:
+        res_tag = "4K UHD"
+    elif height >= 1440:
+        res_tag = "2K QHD"
+    elif height >= 1080:
+        res_tag = "1080p Full HD"
+    elif height >= 720:
+        res_tag = "720p HD"
+    elif height > 0:
+        res_tag = f"{height}p SD"
+    else:
+        res_tag = "Standard"
+    fps_int = int(round(fps)) if 5 <= fps <= 120 else 30
+    return f"{res_tag} · {fps_int} fps"
+
+
+def list_connected_cameras(max_probe: int = 3) -> list[dict[str, Any]]:
+    """Probe connected local cameras and return names + detected footage quality in parentheses."""
+    friendly = _friendly_camera_names()
+    found: list[dict[str, Any]] = []
+
+    for idx in range(max_probe):
+        cap = cv2.VideoCapture(idx)
+        try:
+            if not cap.isOpened():
+                continue
+            w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
+            h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
+            fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
+            name = friendly[idx] if idx < len(friendly) else f"Connected Camera #{idx + 1}"
+            quality = _quality_label(w, h, fps)
+            found.append(
+                {
+                    "id": f"cam:{idx}",
+                    "index": idx,
+                    "name": name,
+                    "quality": quality,
+                    "label": f"{name} ({quality})",
+                }
+            )
+        finally:
+            cap.release()
+
+    return found
+
+
 def build_capture_source(settings: dict[str, Any]) -> str | int | None:
     """Resolve OpenCV VideoCapture target from user settings."""
-    cam_type = settings.get("cameraType", "demo")
-    if cam_type == "demo":
+    cam_src = str(settings.get("cameraSource") or "demo")
+    if cam_src == "demo":
         return None
-    if cam_type == "webcam":
-        return 0
-    if cam_type == "phone":
+    if cam_src.startswith("cam:"):
+        try:
+            return int(cam_src.split(":", 1)[1])
+        except ValueError:
+            return 0
+    if cam_src == "network":
+        direct = (settings.get("networkStreamUrl") or "").strip()
+        if direct:
+            return direct
         ip = (settings.get("cameraIp") or "192.168.1.42").strip()
-        return f"http://{ip}:8080/video"
-    if cam_type == "tapo":
-        ip = (settings.get("cameraIp") or "192.168.1.42").strip()
-        user = (settings.get("cameraUser") or "sleepcam").strip()
+        user = (settings.get("cameraUser") or "").strip()
         pwd = settings.get("cameraPassword") or ""
-        return f"rtsp://{user}:{pwd}@{ip}:554/stream1"
-    if cam_type == "test_video":
+        if user:
+            return f"rtsp://{user}:{pwd}@{ip}:554/stream1"
+        return f"rtsp://{ip}:554/stream1"
+    if cam_src == "test_video":
         path = (settings.get("testVideoPath") or "").strip()
         return path if path else None
     return None
@@ -69,19 +163,16 @@ def render_demo_bedroom_frame(
         )
         return frame
 
-    # Deep midnight navy background gradient (BGR)
     y_grad = np.linspace(26, 12, height, dtype=np.uint8)[:, None]
-    frame[:, :, 0] = y_grad + 14  # B
-    frame[:, :, 1] = y_grad + 4   # G
-    frame[:, :, 2] = y_grad       # R
+    frame[:, :, 0] = y_grad + 14
+    frame[:, :, 1] = y_grad + 4
+    frame[:, :, 2] = y_grad
 
-    # Window on right
     cv2.rectangle(frame, (492, 26), (600, 158), (44, 34, 28), -1)
     cv2.rectangle(frame, (492, 26), (600, 158), (82, 68, 56), 1)
     cv2.line(frame, (546, 26), (546, 158), (82, 68, 56), 1)
     cv2.line(frame, (492, 92), (600, 92), (82, 68, 56), 1)
 
-    # Bed & pillow
     cv2.rectangle(frame, (112, 130), (132, 294), (54, 34, 24), -1)
     cv2.rectangle(frame, (132, 206), (518, 294), (44, 26, 18), -1)
     cv2.rectangle(frame, (144, 188), (236, 218), (78, 50, 36), -1)
@@ -89,7 +180,6 @@ def render_demo_bedroom_frame(
     speed = 0.55 if intensity > 0.25 else 0.06
     dy = int(round(math.sin(tick * speed) * (intensity * 20)))
 
-    # Blanket polygon
     pts = np.array(
         [
             [214, 206],
@@ -107,7 +197,7 @@ def render_demo_bedroom_frame(
 
 
 class VisionEngine:
-    """Runs background video capture, pose/motion analysis, clip export, and SOS timers."""
+    """Runs background video capture, pose/motion analysis, clip export, dose scheduler, and SOS timers."""
 
     def __init__(
         self,
@@ -135,12 +225,8 @@ class VisionEngine:
         self.latest_sample: DetectionSample | None = None
         self.latest_jpeg: bytes | None = None
         self._preview_paused: bool = False
+        self._last_dose_check_ts: float = 0.0
 
-        # Simulated motion injection state
-        self._sim_mode: str | None = None
-        self._sim_until: float = 0.0
-
-        # Active SOS countdown state
         self.pending_sos: dict[str, Any] | None = None
         self._sos_timer_thread: threading.Thread | None = None
 
@@ -165,14 +251,39 @@ class VisionEngine:
             except Exception:
                 pass
 
+    def sync_audio_config(self) -> None:
+        settings = self.db.get_settings()
+        mic_idx = int(settings.get("micDeviceIndex", -1))
+        sens = int(settings.get("micSensitivity", 55))
+        self.audio_monitor.configure(mic_idx if mic_idx >= 0 else None, sens)
+        if mic_idx >= 0 and self.is_watching:
+            self.audio_monitor.start(device_index=mic_idx, sensitivity=sens)
+        elif mic_idx < 0:
+            self.audio_monitor.stop()
+
+    def get_mic_level(self) -> dict[str, Any]:
+        settings = self.db.get_settings()
+        mic_idx = int(settings.get("micDeviceIndex", -1))
+        sens = int(settings.get("micSensitivity", 55))
+        if mic_idx < 0:
+            return {"active": False, "level": 0.0, "sensitivity": sens}
+        self.audio_monitor.start(device_index=mic_idx, sensitivity=sens)
+        return {
+            "active": self.audio_monitor.available,
+            "level": round(self.audio_monitor.get_level(), 3),
+            "sensitivity": sens,
+        }
+
     def start_watching(self) -> dict[str, Any]:
         settings = self.db.get_settings()
         with self._lock:
             self.is_watching = True
             self.watch_started_ts = time.time()
             self.detector.reset()
-        if settings.get("bedsideMicEnabled", True):
-            self.audio_monitor.start()
+        mic_idx = int(settings.get("micDeviceIndex", -1))
+        sens = int(settings.get("micSensitivity", 55))
+        if mic_idx >= 0:
+            self.audio_monitor.start(device_index=mic_idx, sensitivity=sens)
         self._emit({"type": "monitor_state", "isWatching": True})
         return self.get_status()
 
@@ -200,7 +311,7 @@ class VisionEngine:
         return {
             "isWatching": watching,
             "elapsedSec": elapsed,
-            "cameraType": settings.get("cameraType", "demo"),
+            "cameraSource": settings.get("cameraSource", "demo"),
             "poseAvailable": self.pose_extractor.available,
             "audioAvailable": self.audio_monitor.available,
             "tooDark": sample.too_dark if sample else (settings.get("lighting") == "dark"),
@@ -220,9 +331,9 @@ class VisionEngine:
         settings = settings_override or self.db.get_settings()
         source = build_capture_source(settings)
         if source is None:
-            return {"ok": True, "source": "demo", "message": "Demo IR Room Feed ready ✓"}
+            return {"ok": True, "source": "demo", "message": "Demo Room Simulator ready ✓"}
 
-        if settings.get("cameraType") == "tapo":
+        if str(settings.get("cameraSource")) == "network":
             os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp|fflags;nobuffer|flags;low_delay"
         cap = cv2.VideoCapture(source)
         try:
@@ -235,12 +346,10 @@ class VisionEngine:
             cap.release()
 
     def trigger_simulated_event(self, kind: str) -> dict[str, Any]:
-        """Inject a simulated sustained or jerk event straight through clip export & DB logging."""
         now_ts = time.time()
         event_id = f"evt-{int(now_ts * 1000)}"
         clip_name = f"{event_id}.mp4"
 
-        # Ensure ring buffer has frames even if loop was just initialized
         if not self.ring_buffer.snapshot_frames(max_seconds=2):
             for i in range(45):
                 frame = render_demo_bedroom_frame(i, intensity=0.55 if i > 20 else 0.06)
@@ -364,16 +473,44 @@ class VisionEngine:
         clip_path = (RECORDINGS_DIR / existing["clipFilename"]) if (existing and existing.get("clipFilename")) else None
 
         self.notifier.play_local_chime(int(settings.get("alarmVolume", 75)), urgent=True)
-        tg_res = self.notifier.send_telegram_alert(
-            bot_token=settings.get("telegramBotToken", ""),
-            chat_id=settings.get("telegramChat", ""),
-            message=f"SleepWatch SOS: Unusual sustained nocturnal movement detected. Please check on the sleeper immediately.",
-            clip_path=clip_path,
-        )
-        sos_text = f"SOS Sent to {contact}" if tg_res.get("sent") else f"Local Alarm ({contact})"
+
+        tg_res: dict[str, Any] = {"sent": False, "mode": "disabled"}
+        if settings.get("telegramEnabled"):
+            tg_res = self.notifier.send_telegram_alert(
+                bot_token=settings.get("telegramBotToken", ""),
+                chat_id=settings.get("telegramChat", ""),
+                message="SleepWatch Alert: Unusual sustained nocturnal movement detected. Please check on the sleeper immediately.",
+                clip_path=clip_path,
+            )
+
+        sos_text = f"Alert Sent ({contact})" if tg_res.get("sent") else "Local Alarm Triggered"
         ev = self.db.update_event(target_id, sos_text=sos_text)
         self._emit({"type": "sos_sent", "event": ev, "telegram": tg_res})
         return ev
+
+    def check_scheduled_doses(self, now_dt: datetime | None = None) -> list[dict[str, Any]]:
+        """Check prescribed medications and flip doses whose scheduled HH:MM has arrived today to 'due'."""
+        now = now_dt or datetime.now()
+        today_str = now.date().isoformat()
+        now_hhmm = now.strftime("%H:%M")
+        reg = self.db.get_regimen()
+        settings = self.db.get_settings()
+        triggered: list[dict[str, Any]] = []
+
+        for med in reg.get("medications", []):
+            sched = str(med.get("time") or "")
+            if (
+                med.get("status") == "upcoming"
+                and sched
+                and now_hhmm >= sched
+                and med.get("last_reminded_date") != today_str
+            ):
+                updated = self.db.set_medication_status(med["id"], "due", reminded_today=True)
+                if updated:
+                    triggered.append(updated)
+                    self.notifier.play_local_chime(int(settings.get("alarmVolume", 75)), urgent=False)
+                    self._emit({"type": "dose_due", "med": updated})
+        return triggered
 
     def _run_loop(self) -> None:
         tick = 0
@@ -383,11 +520,19 @@ class VisionEngine:
 
         while not self._stop_event.is_set():
             loop_start = time.time()
+
+            # Check prescribed medication schedule every 20 seconds
+            if loop_start - self._last_dose_check_ts >= 20.0:
+                self._last_dose_check_ts = loop_start
+                try:
+                    self.check_scheduled_doses()
+                except Exception:
+                    pass
+
             settings = self.db.get_settings()
             source = build_capture_source(settings)
-            source_key = f"{settings.get('cameraType')}:{source}"
+            source_key = f"{settings.get('cameraSource')}:{source}"
 
-            # Open or switch capture when source changes
             if source_key != active_source_key:
                 if cap is not None:
                     cap.release()
@@ -395,7 +540,7 @@ class VisionEngine:
                 active_source_key = source_key
                 prev_gray = None
                 if source is not None:
-                    if settings.get("cameraType") == "tapo":
+                    if str(settings.get("cameraSource")) == "network":
                         os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = (
                             "rtsp_transport;tcp|fflags;nobuffer|flags;low_delay"
                         )
@@ -407,8 +552,7 @@ class VisionEngine:
                 if ok and read_frame is not None:
                     frame = cv2.resize(read_frame, (640, 360))
                 else:
-                    # Loop test_video or reconnect dropped RTSP camera
-                    if settings.get("cameraType") == "test_video":
+                    if str(settings.get("cameraSource")) == "test_video":
                         cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
                     else:
                         cap.release()
@@ -423,7 +567,6 @@ class VisionEngine:
             tick += 1
             now_ts = time.time()
 
-            # Compute frame-diff motion & luminance
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
             brightness = float(np.mean(gray))
             frame_motion = 0.0
@@ -433,7 +576,6 @@ class VisionEngine:
                 frame_motion = float(np.count_nonzero(thresh)) / float(thresh.size) * 4.0
             prev_gray = gray
 
-            # Encode preview JPEG
             ok_jpg, jpg = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 75])
             if ok_jpg:
                 with self._lock:
@@ -442,8 +584,9 @@ class VisionEngine:
             if self.is_watching:
                 self.ring_buffer.push_frame(now_ts, frame)
                 landmarks = self.pose_extractor.extract(frame) if frame_motion > 0.04 else None
-                audio_score = self.audio_monitor.get_score() if settings.get("bedsideMicEnabled", True) else 0.0
-                is_ir = settings.get("cameraType") == "tapo"
+                mic_idx = int(settings.get("micDeviceIndex", -1))
+                audio_score = self.audio_monitor.get_score() if mic_idx >= 0 else 0.0
+                is_ir = str(settings.get("cameraSource")) == "network"
 
                 sample = self.detector.update(
                     timestamp=now_ts,

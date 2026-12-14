@@ -1,13 +1,17 @@
 """
 FastAPI backend server for SleepWatch.
-Exposes REST endpoints, MJPEG live stream, saved MP4 clips, WebSocket alerts,
-and serves the compiled Svelte frontend in production.
+Exposes REST endpoints, hardware device discovery, live mic meter,
+recordings folder open/purge privacy controls, MJPEG live stream,
+saved H.264 MP4 clips, WebSocket alerts, and serves compiled Svelte UI.
 Copyright (c) 2026 Amrendra Kumar (wickedd-soul).
 """
 
 from __future__ import annotations
 
 import asyncio
+import os
+import subprocess
+import sys
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -19,10 +23,11 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from .audio_monitor import list_connected_mics
 from .config import APP_VERSION, FRONTEND_DIST_DIR, RECORDINGS_DIR
 from .database import Database
 from .notifier import Notifier
-from .vision_engine import VisionEngine
+from .vision_engine import VisionEngine, list_connected_cameras
 
 
 class EventUpdateBody(BaseModel):
@@ -81,6 +86,17 @@ class ConnectionManager:
             self.active.discard(ws)
 
 
+def _recordings_stats() -> dict[str, Any]:
+    RECORDINGS_DIR.mkdir(parents=True, exist_ok=True)
+    files = [p for p in RECORDINGS_DIR.iterdir() if p.is_file()]
+    total_bytes = sum(p.stat().st_size for p in files)
+    return {
+        "path": str(RECORDINGS_DIR),
+        "fileCount": len(files),
+        "totalBytes": total_bytes,
+    }
+
+
 def create_app(db_path: Path | None = None, start_engine: bool = True) -> FastAPI:
     db = Database(db_path=db_path)
     notifier = Notifier()
@@ -118,6 +134,87 @@ def create_app(db_path: Path | None = None, start_engine: bool = True) -> FastAP
             "regimen": db.get_regimen(),
             "checkin": db.get_checkin(),
             "settings": db.get_settings(),
+            "recordings": _recordings_stats(),
+        }
+
+    @app.get("/api/devices/cameras")
+    def get_cameras() -> list[dict[str, Any]]:
+        cameras = list_connected_cameras()
+        cameras.append(
+            {
+                "id": "network",
+                "index": -1,
+                "name": "Network IP / RTSP Camera Stream",
+                "quality": "Custom Stream",
+                "label": "Network IP / RTSP Camera Stream (Custom Stream)",
+            }
+        )
+        cameras.append(
+            {
+                "id": "demo",
+                "index": -2,
+                "name": "Simulated Bedroom Feed",
+                "quality": "360p · Offline Test",
+                "label": "Simulated Bedroom Feed (360p · Offline Test)",
+            }
+        )
+        return cameras
+
+    @app.get("/api/devices/mics")
+    def get_mics() -> list[dict[str, Any]]:
+        mics = list_connected_mics()
+        return [
+            {
+                "index": -1,
+                "name": "Disabled (Video Only)",
+                "quality": "No Audio",
+                "label": "Disabled (Video Only)",
+            },
+            *mics,
+        ]
+
+    @app.get("/api/devices/mic-level")
+    def get_mic_level() -> dict[str, Any]:
+        return engine.get_mic_level()
+
+    @app.get("/api/recordings/stats")
+    def recordings_stats() -> dict[str, Any]:
+        return _recordings_stats()
+
+    @app.post("/api/recordings/open")
+    def open_recordings_folder() -> dict[str, Any]:
+        RECORDINGS_DIR.mkdir(parents=True, exist_ok=True)
+        try:
+            if sys.platform == "win32":
+                os.startfile(str(RECORDINGS_DIR))  # type: ignore[attr-defined]
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", str(RECORDINGS_DIR)])
+            else:
+                subprocess.Popen(["xdg-open", str(RECORDINGS_DIR)])
+            return {"ok": True, "path": str(RECORDINGS_DIR)}
+        except Exception as exc:
+            return {"ok": False, "path": str(RECORDINGS_DIR), "detail": str(exc)}
+
+    @app.post("/api/recordings/purge")
+    def purge_recordings() -> dict[str, Any]:
+        RECORDINGS_DIR.mkdir(parents=True, exist_ok=True)
+        deleted = 0
+        freed = 0
+        for p in list(RECORDINGS_DIR.iterdir()):
+            if p.is_file():
+                try:
+                    sz = p.stat().st_size
+                    p.unlink()
+                    deleted += 1
+                    freed += sz
+                except Exception:
+                    pass
+        db.clear_clip_references()
+        return {
+            "ok": True,
+            "deletedFiles": deleted,
+            "freedBytes": freed,
+            "recordings": _recordings_stats(),
         }
 
     @app.get("/api/status")
@@ -135,7 +232,7 @@ def create_app(db_path: Path | None = None, start_engine: bool = True) -> FastAP
     @app.post("/api/monitor/simulate")
     def monitor_simulate(body: SimulateBody) -> dict[str, Any]:
         ev = engine.trigger_simulated_event(body.kind)
-        return {"event": ev, "status": engine.get_status()}
+        return {"event": ev, "status": engine.get_status(), "recordings": _recordings_stats()}
 
     @app.post("/api/sos/cancel")
     def sos_cancel() -> dict[str, Any]:
@@ -151,12 +248,13 @@ def create_app(db_path: Path | None = None, start_engine: bool = True) -> FastAP
     def sos_test() -> dict[str, Any]:
         settings = db.get_settings()
         notifier.play_local_chime(int(settings.get("alarmVolume", 75)), urgent=True)
-        res = notifier.send_telegram_alert(
+        if not settings.get("telegramEnabled"):
+            return {"sent": False, "mode": "local_only", "detail": "Local alarm sounded (Telegram alerts disabled)."}
+        return notifier.send_telegram_alert(
             bot_token=settings.get("telegramBotToken", ""),
             chat_id=settings.get("telegramChat", ""),
             message="SleepWatch Test Alert: Caregiver SOS connection is working.",
         )
-        return res
 
     @app.get("/api/events")
     def list_events() -> list[dict[str, Any]]:
@@ -211,7 +309,7 @@ def create_app(db_path: Path | None = None, start_engine: bool = True) -> FastAP
 
     @app.post("/api/regimen/meds/{med_id}/due")
     def mark_med_due(med_id: str) -> dict[str, Any]:
-        updated = db.set_medication_status(med_id, "due")
+        updated = db.set_medication_status(med_id, "due", reminded_today=True)
         if not updated:
             raise HTTPException(status_code=404, detail="Medication not found")
         settings = db.get_settings()
@@ -228,7 +326,9 @@ def create_app(db_path: Path | None = None, start_engine: bool = True) -> FastAP
 
     @app.put("/api/settings")
     def update_settings(patch: dict[str, Any]) -> dict[str, Any]:
-        return db.update_settings(patch)
+        updated = db.update_settings(patch)
+        engine.sync_audio_config()
+        return updated
 
     @app.post("/api/camera/test")
     def camera_test(patch: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -255,7 +355,6 @@ def create_app(db_path: Path | None = None, start_engine: bool = True) -> FastAP
         except WebSocketDisconnect:
             ws_manager.disconnect(websocket)
 
-    # Serve compiled Svelte UI when frontend/dist exists
     if FRONTEND_DIST_DIR.exists():
         assets_dir = FRONTEND_DIST_DIR / "assets"
         if assets_dir.exists():

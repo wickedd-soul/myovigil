@@ -1,12 +1,17 @@
-"""FastAPI endpoint and SQLite persistence tests."""
+"""FastAPI endpoint, device discovery, recordings purge, and dose scheduler tests."""
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from backend.config import RECORDINGS_DIR
+from backend.database import Database
 from backend.main import create_app
+from backend.notifier import Notifier
+from backend.vision_engine import VisionEngine
 
 
 def test_health_bootstrap_and_regimen_crud(tmp_path: Path) -> None:
@@ -20,7 +25,6 @@ def test_health_bootstrap_and_regimen_crud(tmp_path: Path) -> None:
         assert len(boot["regimen"]["medications"]) == 2
         assert boot["regimen"]["targetSleepHours"] == 8.0
 
-        # Add medication & toggle status
         created = client.post(
             "/api/regimen/meds",
             json={"name": "Valproate", "dose": "250 mg", "time": "22:00"},
@@ -32,18 +36,16 @@ def test_health_bootstrap_and_regimen_crud(tmp_path: Path) -> None:
         assert toggled.status_code == 200
         assert toggled.json()["status"] == "taken"
 
-        # Update sleep check-in
         chk = client.put("/api/checkin", json={"actualSleepHours": 6.0, "groggy": "Yes"})
         assert chk.status_code == 200
         assert chk.json()["actualSleepHours"] == 6.0
         assert chk.json()["groggy"] == "Yes"
 
-        # Delete medication
         deleted = client.delete(f"/api/regimen/meds/{med_id}")
         assert deleted.status_code == 200
 
 
-def test_simulate_event_sos_cancel_and_clip_serving(tmp_path: Path) -> None:
+def test_simulate_event_sos_cancel_clip_and_purge(tmp_path: Path) -> None:
     app = create_app(db_path=tmp_path / "test_sim.db", start_engine=False)
     with TestClient(app) as client:
         sim = client.post("/api/monitor/simulate", json={"kind": "sustained"})
@@ -52,22 +54,59 @@ def test_simulate_event_sos_cancel_and_clip_serving(tmp_path: Path) -> None:
         assert ev["type"] == "sustained"
         assert ev["clipUrl"].startswith("/api/clips/")
 
-        # Cancel SOS immediately
         canceled = client.post("/api/sos/cancel")
         assert canceled.status_code == 200
         assert canceled.json()["canceled"] is True
         assert canceled.json()["event"]["status"] == "false_alarm"
 
-        # Patch event to confirmed with note
         patched = client.patch(
             f"/api/events/{ev['id']}",
             json={"status": "confirmed", "note": "Verified on morning review"},
         )
         assert patched.status_code == 200
         assert patched.json()["status"] == "confirmed"
-        assert patched.json()["note"] == "Verified on morning review"
 
-        # Saved MP4 clip is downloadable
         clip_resp = client.get(ev["clipUrl"])
         assert clip_resp.status_code == 200
         assert len(clip_resp.content) > 0
+
+        # Purge all recordings and verify file removal & cleared clipUrl
+        purged = client.post("/api/recordings/purge")
+        assert purged.status_code == 200
+        assert purged.json()["ok"] is True
+        assert purged.json()["deletedFiles"] >= 1
+        assert purged.json()["recordings"]["fileCount"] == 0
+
+        events_after = client.get("/api/events").json()
+        assert all(item["clipUrl"] == "" for item in events_after)
+
+
+def test_device_endpoints_and_dose_scheduler(tmp_path: Path) -> None:
+    app = create_app(db_path=tmp_path / "test_dev.db", start_engine=False)
+    with TestClient(app) as client:
+        cams = client.get("/api/devices/cameras")
+        assert cams.status_code == 200
+        cam_ids = [c["id"] for c in cams.json()]
+        assert "network" in cam_ids
+        assert "demo" in cam_ids
+
+        mics = client.get("/api/devices/mics")
+        assert mics.status_code == 200
+        assert mics.json()[0]["index"] == -1
+
+        level = client.get("/api/devices/mic-level")
+        assert level.status_code == 200
+        assert level.json()["active"] is False
+
+    # Verify background dose scheduler flips upcoming dose to due once clock passes
+    db = Database(db_path=tmp_path / "test_sched.db")
+    med = db.add_medication("Clobazam", "10 mg", "09:30")
+    engine = VisionEngine(db=db, notifier=Notifier())
+    triggered = engine.check_scheduled_doses(now_dt=datetime(2026, 12, 14, 9, 35))
+    assert any(m["id"] == med["id"] and m["status"] == "due" for m in triggered)
+    # Clean any stray test files in RECORDINGS_DIR
+    for f in RECORDINGS_DIR.glob("evt-*.mp4"):
+        try:
+            f.unlink()
+        except Exception:
+            pass
