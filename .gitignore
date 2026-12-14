@@ -11,6 +11,11 @@ frontend/dist/
 frontend/.vite/
 *.local
 
+# Build / packaging outputs (keep .spec/.iss scripts, ignore binary artifacts)
+build/
+dist/
+*.egg-info/
+
 # Backend (Python / FastAPI / CV)
 .venv/
 venv/

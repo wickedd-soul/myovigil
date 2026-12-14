@@ -11,8 +11,8 @@ import sys
 from pathlib import Path
 
 APP_NAME = "SleepWatch"
-APP_VERSION = "0.1.0"
-ALGORITHM_VERSION = "0.1.0-cv-audio"
+APP_VERSION = "1.0.0"
+ALGORITHM_VERSION = "1.0.0-cv-audio"
 
 IS_FROZEN = bool(getattr(sys, "frozen", False))
 
@@ -35,11 +35,13 @@ else:
 
 DATA_DIR = USER_DATA_DIR / "data"
 RECORDINGS_DIR = USER_DATA_DIR / "recordings"
+LOG_DIR = USER_DATA_DIR / "logs"
 FRONTEND_DIST_DIR = ROOT_DIR / "frontend" / "dist"
 DB_PATH = DATA_DIR / "sleepwatch.db"
 
 
 def ensure_runtime_dirs() -> None:
-    """Create local data and recordings folders if missing."""
+    """Create local data, recordings, and log folders if missing."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     RECORDINGS_DIR.mkdir(parents=True, exist_ok=True)
+    LOG_DIR.mkdir(parents=True, exist_ok=True)

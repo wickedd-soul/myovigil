@@ -53,6 +53,7 @@ def _friendly_camera_names() -> list[str]:
                     capture_output=True,
                     text=True,
                     timeout=5,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
                 dshow_names = parse_dshow_video_devices(res.stderr or "")
                 if dshow_names:
@@ -70,6 +71,7 @@ def _friendly_camera_names() -> list[str]:
                 capture_output=True,
                 text=True,
                 timeout=4,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
             if res.returncode == 0 and res.stdout.strip():
                 parsed = json.loads(res.stdout)

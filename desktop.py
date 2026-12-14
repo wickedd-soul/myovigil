@@ -8,15 +8,45 @@ Copyright (c) 2026 Amrendra Kumar (wickedd-soul).
 
 from __future__ import annotations
 
+import os
 import socket
+import sys
 import threading
 import time
+import traceback
 import urllib.request
 
-import uvicorn
-import webview
+from backend.config import LOG_DIR, ensure_runtime_dirs
 
-from backend.main import app
+
+def _configure_gui_stdio() -> None:
+    """Ensure frozen Windows GUI apps (where stdout/stderr are None) can log safely."""
+    ensure_runtime_dirs()
+    log_file = LOG_DIR / "sleepwatch.log"
+    if sys.stdout is None or sys.stderr is None:
+        stream = open(log_file, "a", encoding="utf-8", buffering=1)
+        if sys.stdout is None:
+            sys.stdout = stream
+        if sys.stderr is None:
+            sys.stderr = stream
+
+
+def _show_fatal_error(title: str, message: str) -> None:
+    """Display a native Windows error dialog if desktop startup fails."""
+    try:
+        ensure_runtime_dirs()
+        with open(LOG_DIR / "sleepwatch.log", "a", encoding="utf-8") as fh:
+            fh.write(f"\n[{time.strftime('%Y-%m-%d %H:%M:%S')}] {title}: {message}\n")
+    except Exception:
+        pass
+
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            ctypes.windll.user32.MessageBoxW(None, message, title, 0x10)
+        except Exception:
+            pass
 
 
 def find_free_port() -> int:
@@ -25,7 +55,7 @@ def find_free_port() -> int:
         return int(s.getsockname()[1])
 
 
-def wait_for_server(url: str, timeout_sec: float = 12.0) -> None:
+def wait_for_server(url: str, timeout_sec: float = 15.0) -> None:
     deadline = time.time() + timeout_sec
     while time.time() < deadline:
         try:
@@ -34,32 +64,53 @@ def wait_for_server(url: str, timeout_sec: float = 12.0) -> None:
                     return
         except Exception:
             time.sleep(0.15)
+    raise RuntimeError(f"Timed out waiting for local SleepWatch API server at {url}")
 
 
 def main() -> None:
-    port = find_free_port()
-    base_url = f"http://127.0.0.1:{port}"
-
-    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
-    server = uvicorn.Server(config)
-
-    server_thread = threading.Thread(target=server.run, daemon=True)
-    server_thread.start()
-    wait_for_server(base_url)
-
-    webview.create_window(
-        "SleepWatch — Nocturnal Movement & Adherence Monitor",
-        base_url,
-        width=1280,
-        height=820,
-        min_size=(920, 640),
-        background_color="#0b1120",
-    )
+    _configure_gui_stdio()
     try:
-        webview.start()
-    finally:
-        server.should_exit = True
-        server_thread.join(timeout=2.0)
+        import uvicorn
+        import webview
+
+        from backend.main import app
+
+        port = find_free_port()
+        base_url = f"http://127.0.0.1:{port}"
+
+        config = uvicorn.Config(
+            app,
+            host="127.0.0.1",
+            port=port,
+            log_level="warning",
+            log_config=None,
+        )
+        server = uvicorn.Server(config)
+
+        server_thread = threading.Thread(target=server.run, daemon=True)
+        server_thread.start()
+        wait_for_server(base_url)
+
+        webview.create_window(
+            "SleepWatch — Nocturnal Movement & Adherence Monitor",
+            base_url,
+            width=1280,
+            height=820,
+            min_size=(920, 640),
+            background_color="#0b1120",
+        )
+        try:
+            webview.start()
+        finally:
+            server.should_exit = True
+            server_thread.join(timeout=2.0)
+    except Exception:
+        tb = traceback.format_exc()
+        _show_fatal_error(
+            "SleepWatch Startup Error",
+            f"SleepWatch failed to start cleanly.\nSee log in {LOG_DIR}\n\n{tb}",
+        )
+        raise
 
 
 if __name__ == "__main__":
