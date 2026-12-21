@@ -75,6 +75,20 @@ SleepWatch runs **100% locally on the user's laptop or desktop** (Windows and ma
 
 ## Release History & Detailed Changelog
 
+### 2026-12-22
+
+#### Front-end
+- **30-Second Auto-Dim Idle Timer & Preview Pause (`7c967cf`):** Fixed a bug where **Night Dim Mode** only worked via the manual demo preview and never dimmed automatically during overnight monitoring (`App.svelte`, `NightDimOverlay.svelte`, `TonightView.svelte`, `BedroomPreview.svelte`):
+  - Added a `30_000 ms` inactivity countdown while **Night Watch** and **Night Dim Mode** are enabled, resetting on user activity (`pointerdown`, `keydown`, `mousemove`, `touchstart`, `wheel`).
+  - Ensured any incoming or triggered **SOS countdown** (`sosOpen`) immediately dismisses the dim overlay so the red SOS Cancel button is never hidden.
+  - Updated `NightDimOverlay.svelte` with a live `15 s` ticking bedroom clock, deeper `#010205` backdrop, and keyboard wake support (`Space` / `Enter` / `Escape`).
+  - Paused live MJPEG `/video_feed` rendering and simulated canvas animation inside `BedroomPreview.svelte` while dimmed so the screen stays dark and idle overnight without interrupting backend recording.
+
+#### Back-end & CI
+- **GitHub Actions Windows Build & SignPath Workflow (`5d97d20`):** Added `.github/workflows/build-and-sign.yml` to run fresh-clone `pytest backend\tests` (before building the frontend), compile the `PyInstaller --onedir` + Inno Setup installer on GitHub-hosted `windows-latest` runners, and integrate `signpath/github-action-submit-signing-request@v3` for SignPath Foundation Authenticode signing.
+
+---
+
 ### SleepWatch v0.2.0-alpha — Full-Stack Desktop, Hardware & Offline Pose Release (`2026-12-14`)
 
 Today's milestones turned the standalone frontend prototype into a complete full-stack, hardware-tested desktop application across four commits:
@@ -126,6 +140,10 @@ Fixed microphone gain scaling and added silent/sleep-friendly alarm controls:
     3. Directly inside the active **SOS Countdown Modal** (`Mute Local Alarm (Stay Silent)`).
   - Updated backend SOS dispatch, SOS countdown ticks, SOS test, and dose reminder chimes to honor `localAlarmEnabled` cleanly (recording `"Logged Silently (Alarm Muted)"` when both local alarm and Telegram are off).
 - **Expanded Tests:** Added `test_mic_intensity_amplifier_scales_smoothly_in_db` and `test_local_alarm_toggle_persists` (all **12/12 backend tests passing**).
+
+#### 5. Packaging, Security Patch, Fail-Open Notices & Alpha Relabel (`30244b7` – `c160043`)
+- **Back-end:** Bundled offline MediaPipe `PoseLandmarker` (`backend/assets/pose_landmarker_lite.task`, `detector.py`) so `"poseAvailable": true` runs offline in dev and `.exe`; fixed `serve_spa` path-traversal vulnerability (`backend/main.py`) using `Path.resolve()` + `is_relative_to(dist_root)`; added `frontend_dist_dir` injection so `test_spa_blocks_path_traversal` passes on fresh clones without `frontend/dist` (`14/14` tests passing); added Windows `PyInstaller --onedir` + Inno Setup packaging (`packaging/`).
+- **Front-end:** Updated app branding (`Sidebar.svelte`, `index.html`, `desktop.py`) to `SleepWatch v0.2.0-alpha` and added fail-open limitation notices in `TonightView.svelte` and `EasySetupView.svelte` warning that no alert is sent if the camera, PC, or app stops.
 
 ---
 
