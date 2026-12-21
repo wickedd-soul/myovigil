@@ -46,6 +46,9 @@
   let webcamStream = $state(null);
   let activeClipId = $state(null);
   let dimOpen = $state(false);
+  let dimManualPreview = $state(false);
+
+  const AUTO_DIM_MS = 30_000;
 
   let sosOpen = $state(false);
   let sosRemaining = $state(15);
@@ -107,6 +110,8 @@
     } else if (msg.type === 'sos_countdown' && msg.sos) {
       if (msg.event) upsertEvent(msg.event);
       refreshRecordings();
+      dimOpen = false;
+      dimManualPreview = false;
       sosRemaining = msg.sos.remaining;
       sosOpen = true;
     } else if (msg.type === 'sos_tick' && msg.sos) {
@@ -167,10 +172,56 @@
       notify('Night Watch started — 30s pre-onset rolling buffer active.');
     } else {
       clearInterval(watchInterval);
+      dimOpen = false;
+      dimManualPreview = false;
       await postMonitorAction('stop');
       notify('Night Watch stopped.');
     }
   }
+
+  // Auto-dim screen after 30 seconds of inactivity while Night Watch & Night Dim are enabled
+  $effect(() => {
+    const nightDimEnabled = Boolean($appState.settings.nightDim);
+    const shouldAutoDim = isWatching && nightDimEnabled && !dimOpen && !sosOpen && !activeClipId;
+
+    if (!nightDimEnabled && !dimManualPreview && dimOpen) {
+      dimOpen = false;
+    }
+
+    if (!shouldAutoDim) {
+      return;
+    }
+
+    let timerId;
+    function armTimer() {
+      clearTimeout(timerId);
+      timerId = setTimeout(() => {
+        dimOpen = true;
+        dimManualPreview = false;
+      }, AUTO_DIM_MS);
+    }
+
+    armTimer();
+    const events = ['pointerdown', 'keydown', 'mousemove', 'touchstart', 'wheel'];
+    for (const evt of events) {
+      window.addEventListener(evt, armTimer, { passive: true });
+    }
+
+    return () => {
+      clearTimeout(timerId);
+      for (const evt of events) {
+        window.removeEventListener(evt, armTimer);
+      }
+    };
+  });
+
+  // Always exit night-dim immediately if an SOS countdown becomes active
+  $effect(() => {
+    if (sosOpen && dimOpen) {
+      dimOpen = false;
+      dimManualPreview = false;
+    }
+  });
 
   function updateSettings(patch) {
     if (patch.cameraSource && !String(patch.cameraSource).startsWith('cam:')) {
@@ -501,6 +552,7 @@
           {isWatching}
           {watchSeconds}
           {webcamStream}
+          previewPaused={dimOpen}
           onToggleWatch={toggleWatch}
           onToggleLighting={() => {
             const next = $appState.settings.lighting === 'ok' ? 'dark' : 'ok';
@@ -538,7 +590,10 @@
           onSimSeizure={startSosCountdown}
           onSimJerk={simulateJerk}
           onSimDoseDue={simulateDoseDue}
-          onPreviewDim={() => (dimOpen = true)}
+          onPreviewDim={() => {
+            dimManualPreview = true;
+            dimOpen = true;
+          }}
         />
       {:else if activeTab === 'review'}
         <MorningReviewView
@@ -613,7 +668,11 @@
 
 <NightDimOverlay
   open={dimOpen}
-  onWake={() => (dimOpen = false)}
+  isWatching={isWatching}
+  onWake={() => {
+    dimOpen = false;
+    dimManualPreview = false;
+  }}
 />
 
 {#if $toastMessage}

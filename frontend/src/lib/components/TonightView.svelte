@@ -9,6 +9,7 @@
     isWatching = false,
     watchSeconds = 0,
     webcamStream = null,
+    previewPaused = false,
     onToggleWatch,
     onToggleLighting,
     onOpenSetup,
@@ -206,6 +207,7 @@
         {webcamStream}
         {backendLive}
         {cameraLabel}
+        paused={previewPaused}
       />
 
       <button

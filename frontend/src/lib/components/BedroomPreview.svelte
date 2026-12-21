@@ -8,7 +8,8 @@
     webcamStream = null,
     backendLive = false,
     cameraLabel = 'Demo IR Room Feed',
-    compact = false
+    compact = false,
+    paused = false
   } = $props();
 
   let canvasEl = $state(null);
@@ -26,7 +27,7 @@
 
     function draw() {
       tick += 1;
-      if (canvasEl && !webcamStream && !backendLive) {
+      if (!paused && canvasEl && !webcamStream && !backendLive) {
         const ctx = canvasEl.getContext('2d');
         const w = canvasEl.width;
         const h = canvasEl.height;
@@ -149,7 +150,11 @@
 </script>
 
 <div class="relative aspect-video overflow-hidden rounded-xl border border-slate-700/70 bg-[#050914]">
-  {#if backendLive}
+  {#if paused}
+    <div class="flex h-full w-full items-center justify-center text-xs text-slate-500">
+      Live preview paused while Night Dim is active
+    </div>
+  {:else if backendLive}
     <img src="/video_feed" alt="Live camera stream" class="h-full w-full object-cover" />
   {:else if webcamStream}
     <video bind:this={videoEl} autoplay playsinline muted class="h-full w-full object-cover"></video>
