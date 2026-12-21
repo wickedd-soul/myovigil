@@ -152,6 +152,9 @@ Yesterday's foundation release established the application shell, visual languag
 
 ```text
 sleepwatch/
+├── .github/
+│   └── workflows/
+│       └── build-and-sign.yml       # GitHub Actions CI build, pytest, installer & SignPath signing
 ├── LICENSE                          # GNU Affero General Public License v3.0 (GNU AGPLv3)
 ├── README.md                        # Project overview, architecture, API docs, v0.1 & v0.2.0-alpha changelog
 ├── .gitignore                       # Excludes .venv, node_modules, build/, dist/, data/, recordings/, secrets
@@ -276,6 +279,15 @@ Runs Vite at `http://localhost:5173`. If the Python backend is not running, the 
 - [x] **Windows Desktop Installer:** Standalone `SleepWatch-Setup-0.2.0-alpha.exe` published under [GitHub Releases](https://github.com/wickedd-soul/sleepwatch/releases/latest) (macOS `.dmg` planned next).
 - [ ] **Code-Signed Releases:** Set up open-source Authenticode signing (SignPath Foundation) under **GNU AGPLv3** to remove Windows SmartScreen warnings.
 - [ ] **Clinical & Dataset Validation:** Calibrate sensitivity and reduce false alarms using publicly licensed or ethics-approved nocturnal seizure and normal-sleep control datasets with medical & neuroscience collaborators.
+
+---
+
+## Code Signing & Privacy Policy
+
+- **Code Signing Policy:** Automated Windows builds run on GitHub-hosted runners via [`.github/workflows/build-and-sign.yml`](.github/workflows/build-and-sign.yml). Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) *(SignPath Foundation onboarding/enrollment for signed releases)*.
+- **Team Roles & Members:**
+  - **Author / Committer, Reviewer & Approver:** `Amrendra Kumar` ([@wickedd-soul](https://github.com/wickedd-soul)) — MFA enabled on GitHub and SignPath.
+- **Privacy Policy:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. All video/audio capture, SQLite logs, pose inference (`pose_landmarker_lite.task`), and recorded `.mp4` clips stay strictly on the local machine; outbound network requests occur only if the user explicitly configures and enables optional Telegram caregiver alerts in Easy Setup.
 
 ---
 
