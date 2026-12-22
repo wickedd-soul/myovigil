@@ -11,8 +11,8 @@
 
 # MyoVigil v0.2.0-alpha — Offline Nocturnal Epilepsy, JME & Adherence Monitor
 
-> **Download for Windows (No Python or Coding Setup Required):**  
-> Grab **`MyoVigil-Setup-0.2.0-alpha.exe`** from **[GitHub Releases](https://github.com/wickedd-soul/myovigil/releases/latest)** (`v0.2.0-alpha`).  
+> **Project Website & Windows Download (No Python or Coding Setup Required):**  
+> Visit **[https://wickedd-soul.github.io/myovigil/](https://wickedd-soul.github.io/myovigil/)** or grab **`MyoVigil-Setup-0.2.0-alpha.exe`** from **[GitHub Releases](https://github.com/wickedd-soul/myovigil/releases/latest)** (`v0.2.0-alpha`).  
 > *(Note: This early developmental alpha pre-release uses deterministic motion/FFT + pose/audio heuristics and is not yet Authenticode-signed, so Windows SmartScreen may show **"More info" -> "Run anyway"** until open-source code signing is connected.)*
 
 > **IMPORTANT NOTICE — NO CLINICAL DATASETS OR SEIZURE CLIPS YET (SEEKING CONTRIBUTORS):**  
@@ -74,6 +74,13 @@ MyoVigil runs **100% locally on the user's laptop or desktop** (Windows and macO
 ---
 
 ## Release History & Detailed Changelog
+
+### 2026-12-23
+
+#### Front-end & Web
+- **Official GitHub Pages Landing Site & SEO (`docs/`):** Created a static landing page for `MyoVigil` at `https://wickedd-soul.github.io/myovigil/` (`docs/index.html`, `docs/sitemap.xml`, `docs/robots.txt`, `docs/.nojekyll`) featuring direct `v0.2.0-alpha` Windows installer download + SHA-256 verification, core feature overview, dataset/contributor outreach links, explicit medical/fail-open disclaimers, SignPath Code Signing & Privacy Policy statements, Open Graph/JSON-LD `SoftwareApplication` metadata, and Google Search Console sitemap support.
+
+---
 
 ### 2026-12-22
 
@@ -180,6 +187,11 @@ myovigil/
 ├── README.md                        # Project overview, architecture, API docs, v0.1 & v0.2.0-alpha changelog
 ├── .gitignore                       # Excludes .venv, node_modules, build/, dist/, data/, recordings/, secrets
 ├── desktop.py                       # Native pywebview desktop launcher (auto free port + GUI log guard)
+├── docs/
+│   ├── index.html                   # Static GitHub Pages landing page (SEO + download + SignPath policy)
+│   ├── sitemap.xml                  # Search engine sitemap for Search Console indexing
+│   ├── robots.txt                   # Crawler directive pointing to sitemap.xml
+│   └── .nojekyll                    # Serves static files directly without Jekyll processing
 ├── backend/
 │   ├── __init__.py
 │   ├── assets/

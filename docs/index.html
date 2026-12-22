@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MyoVigil — Offline Nocturnal Epilepsy, JME &amp; Adherence Monitor</title>
+    <meta
+      name="description"
+      content="MyoVigil is an open-source, 100% offline Windows desktop monitor for nocturnal convulsions, brief JME myoclonic jerks, medication adherence, and caregiver alerting under GNU AGPLv3."
+    />
+    <meta
+      name="keywords"
+      content="MyoVigil, epilepsy monitor, JME, juvenile myoclonic epilepsy, nocturnal seizure tracking, offline seizure detection, open source health software, GNU AGPLv3"
+    />
+    <link rel="canonical" href="https://wickedd-soul.github.io/myovigil/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="MyoVigil — Offline Nocturnal Epilepsy &amp; JME Monitor" />
+    <meta
+      property="og:description"
+      content="Zero-cloud desktop app for nocturnal movement logging, brief JME jerk tracking, 30s pre-onset H.264 clips, and prescribed medicine adherence."
+    />
+    <meta property="og:url" content="https://wickedd-soul.github.io/myovigil/" />
+    <meta name="twitter:card" content="summary" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "MyoVigil",
+        "softwareVersion": "0.2.0-alpha",
+        "applicationCategory": "HealthApplication",
+        "operatingSystem": "Windows 10, Windows 11",
+        "license": "https://www.gnu.org/licenses/agpl-3.0",
+        "url": "https://wickedd-soul.github.io/myovigil/",
+        "downloadUrl": "https://github.com/wickedd-soul/myovigil/releases/download/v0.2.0-alpha/MyoVigil-Setup-0.2.0-alpha.exe",
+        "codeRepository": "https://github.com/wickedd-soul/myovigil",
+        "author": {
+          "@type": "Person",
+          "name": "Amrendra Kumar"
+        },
+        "description": "100% offline open-source desktop software for logging nocturnal motor movements, brief JME jerks, and medication/sleep adherence."
+      }
+    </script>
+    <style>
+      :root {
+        --bg: #0b1120;
+        --panel: #131c31;
+        --panel-2: #18233c;
+        --border: rgba(148, 163, 184, 0.16);
+        --text: #f8fafc;
+        --muted: #94a3b8;
+        --indigo: #818cf8;
+        --indigo-strong: #6366f1;
+        --emerald: #34d399;
+        --amber: #fbbf24;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: radial-gradient(circle at top right, rgba(99, 102, 241, 0.14), transparent 36%), var(--bg);
+        color: var(--text);
+        line-height: 1.6;
+      }
+      a {
+        color: #a5b4fc;
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      .wrap {
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 32px 20px 64px;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding-bottom: 24px;
+        border-bottom: 1px solid var(--border);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .brand-mark {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: rgba(99, 102, 241, 0.15);
+        border: 1px solid rgba(129, 140, 248, 0.35);
+        display: grid;
+        place-items: center;
+      }
+      .brand-title {
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+      .badge {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        background: rgba(251, 191, 36, 0.14);
+        color: var(--amber);
+        border: 1px solid rgba(251, 191, 36, 0.32);
+        vertical-align: middle;
+        margin-left: 6px;
+      }
+      .nav-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        font-size: 14px;
+      }
+      .hero {
+        padding: 40px 0 28px;
+      }
+      h1 {
+        margin: 0 0 14px;
+        font-size: clamp(28px, 4vw, 40px);
+        line-height: 1.18;
+        letter-spacing: -0.025em;
+      }
+      .lead {
+        max-width: 760px;
+        font-size: 17px;
+        color: #cbd5e1;
+        margin: 0 0 24px;
+      }
+      .cta-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 20px;
+        border-radius: 12px;
+        font-size: 14px;
+        font-weight: 600;
+        transition: opacity 0.15s ease;
+      }
+      .btn:hover {
+        text-decoration: none;
+        opacity: 0.92;
+      }
+      .btn-primary {
+        background: var(--indigo-strong);
+        color: #ffffff;
+      }
+      .btn-secondary {
+        background: var(--panel);
+        color: var(--text);
+        border: 1px solid var(--border);
+      }
+      .meta-note {
+        margin-top: 12px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .mono {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        word-break: break-all;
+      }
+      .alert {
+        margin-top: 22px;
+        padding: 16px 18px;
+        border-radius: 14px;
+        font-size: 14px;
+      }
+      .alert-amber {
+        background: rgba(251, 191, 36, 0.08);
+        border: 1px solid rgba(251, 191, 36, 0.35);
+        color: #fde68a;
+      }
+      .alert-slate {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        color: #cbd5e1;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+        gap: 16px;
+        margin: 28px 0;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 20px;
+      }
+      .card h2 {
+        margin: 0 0 8px;
+        font-size: 16px;
+        color: var(--text);
+      }
+      .card p {
+        margin: 0;
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+      section {
+        margin-top: 30px;
+      }
+      h2.sec-title {
+        font-size: 20px;
+        margin: 0 0 12px;
+      }
+      .policy-box {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 20px;
+        font-size: 14px;
+        color: #cbd5e1;
+      }
+      .policy-box ul {
+        margin: 8px 0 0;
+        padding-left: 20px;
+      }
+      .policy-box li + li {
+        margin-top: 8px;
+      }
+      footer {
+        margin-top: 44px;
+        padding-top: 20px;
+        border-top: 1px solid var(--border);
+        font-size: 13px;
+        color: var(--muted);
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 32 32" fill="none">
+              <path d="M21.5 19.8A9.5 9.5 0 0 1 12.2 6.5a9.5 9.5 0 1 0 13.3 13.3c-1.2.4-2.6.4-4 0Z" fill="#818CF8" />
+              <path d="M6 17h4l2-4 3 8 2-4h5" stroke="#E0E7FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+          <div>
+            <span class="brand-title">MyoVigil</span>
+            <span class="badge">v0.2.0-alpha</span>
+          </div>
+        </div>
+        <nav class="nav-links" aria-label="Links">
+          <a href="https://github.com/wickedd-soul/myovigil">GitHub Repo</a>
+          <a href="https://github.com/wickedd-soul/myovigil/releases">Releases</a>
+          <a href="https://github.com/wickedd-soul/myovigil/issues">Issues &amp; Datasets</a>
+          <a href="mailto:work.amrendrakumar@gmail.com">Email</a>
+          <a href="https://discord.com/users/1354751811147403344">Discord (._lidocaine)</a>
+        </nav>
+      </header>
+
+      <main>
+        <section class="hero">
+          <h1>Offline Nocturnal Epilepsy, JME &amp; Adherence Monitor</h1>
+          <p class="lead">
+            <strong>MyoVigil</strong> runs 100% locally on your Windows PC—using bedroom camera/audio movement analysis,
+            offline skeletal pose tracking, a 30-second pre-onset H.264 clip buffer, and a prescribed medication &amp;
+            sleep adherence tracker with printable neurologist reports.
+          </p>
+
+          <div class="cta-row">
+            <a
+              class="btn btn-primary"
+              href="https://github.com/wickedd-soul/myovigil/releases/download/v0.2.0-alpha/MyoVigil-Setup-0.2.0-alpha.exe"
+            >
+              Download for Windows (.exe · 151.76 MB)
+            </a>
+            <a class="btn btn-secondary" href="https://github.com/wickedd-soul/myovigil">
+              View Source Code (GNU AGPLv3)
+            </a>
+          </div>
+          <p class="meta-note">
+            Release <strong>v0.2.0-alpha</strong> · Windows 10/11 (x64) ·
+            SHA-256: <span class="mono">C83D542DCA96A86726A7A829952F05DBF327FA7A4107A1D7EC70A5BE6467B946</span><br />
+            <em>Early alpha pre-release: Windows SmartScreen may prompt "More info → Run anyway" until SignPath code signing is connected.</em>
+          </p>
+
+          <div class="alert alert-amber">
+            <strong>Seeking Contributors &amp; Seizure Datasets:</strong> MyoVigil currently has
+            <strong>no real clinical nocturnal seizure datasets or seizure video clips</strong>; current detection uses
+            deterministic motion, 1.5–6.0 Hz FFT oscillation, offline PoseLandmarker velocity, and bedside-audio
+            heuristics calibrated on synthetic checks. Neuroscience students, clinicians, researchers, and ML engineers
+            are welcome to collaborate via
+            <a href="https://github.com/wickedd-soul/myovigil/issues">GitHub Issues</a>,
+            <a href="mailto:work.amrendrakumar@gmail.com">work.amrendrakumar@gmail.com</a>, or
+            <a href="https://discord.com/users/1354751811147403344">Discord (._lidocaine)</a>.
+          </div>
+        </section>
+
+        <section class="grid" aria-label="Core Features">
+          <div class="card">
+            <h2>100% Local &amp; Zero Cloud</h2>
+            <p>
+              All video frames, SQLite logs, pose inference, and saved MP4 clips stay strictly on your device with
+              one-click folder open and permanent recording purge controls.
+            </p>
+          </div>
+          <div class="card">
+            <h2>JME Jerks &amp; Sustained Events</h2>
+            <p>
+              Logs brief (&lt; 4 s) myoclonic jerks silently for morning review while arming cancelable local chimes
+              and optional Telegram SOS alerts for sustained movement.
+            </p>
+          </div>
+          <div class="card">
+            <h2>Dose &amp; Sleep Adherence</h2>
+            <p>
+              Home-screen prescribed medicine scheduler with background HH:MM reminders, morning check-ins, and
+              clean printable / JSON summaries for neurologist visits.
+            </p>
+          </div>
+          <div class="card">
+            <h2>30-Second Auto-Dim Mode</h2>
+            <p>
+              Dims the screen automatically after 30 s of inactivity during Night Watch, pauses UI preview decoding
+              overnight, and wakes instantly on click, key press, or SOS alert.
+            </p>
+          </div>
+        </section>
+
+        <section>
+          <h2 class="sec-title">Safety, Known Limitations &amp; Code Signing Policy</h2>
+          <div class="policy-box">
+            <ul>
+              <li>
+                <strong>Medical Disclaimer:</strong> MyoVigil is an experimental sleep-movement logging and adherence aid
+                under GNU AGPLv3. <strong>It is NOT a certified medical device</strong>, has no CDSCO or FDA clearance,
+                does not measure EEG brain electrical activity, and cannot detect non-motor seizures without visible
+                movement or sound.
+              </li>
+              <li>
+                <strong>Known Fail-Open Limitation:</strong> Because MyoVigil runs locally with no cloud heartbeat,
+                <strong>it gives no alert if the camera, PC, or app stops working</strong>. Caregivers must never treat
+                silence as proof monitoring is active—keep your laptop plugged into AC power with OS sleep disabled.
+              </li>
+              <li>
+                <strong>Privacy Policy:</strong> This program will not transfer any information to other networked
+                systems unless specifically requested by the user or the person installing or operating it. Outbound
+                network calls occur only if you explicitly configure and enable optional Telegram alerts.
+              </li>
+              <li>
+                <strong>Code Signing Policy:</strong> Windows release builds run on GitHub-hosted runners. Free code
+                signing provided by <a href="https://signpath.io/">SignPath.io</a>, certificate by
+                <a href="https://signpath.org/">SignPath Foundation</a> (enrollment in progress). Author, Reviewer &amp;
+                Approver: <strong>Amrendra Kumar</strong> (<a href="https://github.com/wickedd-soul">@wickedd-soul</a>).
+              </li>
+            </ul>
+          </div>
+        </section>
+      </main>
+
+      <footer>
+        <span>Copyright &copy; 2026 Amrendra Kumar (@wickedd-soul) · Licensed under GNU AGPLv3</span>
+        <span>
+          <a href="https://github.com/wickedd-soul/myovigil/blob/main/LICENSE">License</a> ·
+          <a href="https://github.com/wickedd-soul/myovigil/blob/main/README.md">Documentation</a>
+        </span>
+      </footer>
+    </div>
+  </body>
+</html>
