@@ -1,1 +1,1 @@
-"""SleepWatch local backend package."""
+"""MyoVigil local backend package."""

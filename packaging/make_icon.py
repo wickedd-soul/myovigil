@@ -1,4 +1,4 @@
-"""Generate a multi-resolution Windows .ico badge matching SleepWatch's crescent + pulse icon."""
+"""Generate a multi-resolution Windows .ico badge matching MyoVigil's crescent + pulse icon."""
 
 from __future__ import annotations
 
@@ -50,6 +50,6 @@ def build_icon(out_path: Path) -> None:
 
 
 if __name__ == "__main__":
-    target = Path(__file__).resolve().parent / "sleepwatch.ico"
+    target = Path(__file__).resolve().parent / "myovigil.ico"
     build_icon(target)
     print(f"Generated {target}")

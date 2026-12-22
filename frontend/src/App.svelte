@@ -523,10 +523,10 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'sleepwatch-doctor-summary.json';
+    a.download = 'myovigil-doctor-summary.json';
     a.click();
     URL.revokeObjectURL(url);
-    notify('Downloaded sleepwatch-doctor-summary.json');
+    notify('Downloaded myovigil-doctor-summary.json');
   }
 
   function resetDemoData() {
@@ -559,7 +559,7 @@
             updateSettings({ lighting: next });
             notify(
               next === 'dark'
-                ? 'Simulated dark room: SleepWatch warns when visibility is too low.'
+                ? 'Simulated dark room: MyoVigil warns when visibility is too low.'
                 : 'Lighting restored to dim night-lamp / IR OK.'
             );
           }}

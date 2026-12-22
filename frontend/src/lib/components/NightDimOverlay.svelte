@@ -34,13 +34,13 @@
   <button
     type="button"
     onclick={onWake}
-    aria-label="Wake dimmed SleepWatch screen"
+    aria-label="Wake dimmed MyoVigil screen"
     class="fixed inset-0 z-50 flex cursor-pointer items-center justify-center bg-[#010205]/[0.99] text-center backdrop-blur-md"
   >
     <div class="text-slate-600 select-none">
       <div class="text-5xl font-light tracking-wider">{nowText}</div>
       <div class="mt-2 text-sm">
-        {isWatching ? 'SleepWatch is monitoring silently' : 'Night Dim preview active'}
+        {isWatching ? 'MyoVigil is monitoring silently' : 'Night Dim preview active'}
       </div>
       <div class="mt-4 text-xs text-slate-700">Click, tap, or press Space / Esc to wake screen</div>
     </div>

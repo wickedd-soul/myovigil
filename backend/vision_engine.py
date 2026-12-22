@@ -612,7 +612,7 @@ class VisionEngine:
             tg_res = self.notifier.send_telegram_alert(
                 bot_token=settings.get("telegramBotToken", ""),
                 chat_id=settings.get("telegramChat", ""),
-                message="SleepWatch Alert: Unusual sustained nocturnal movement detected. Please check on the sleeper immediately.",
+                message="MyoVigil Alert: Unusual sustained nocturnal movement detected. Please check on the sleeper immediately.",
                 clip_path=clip_path,
             )
 

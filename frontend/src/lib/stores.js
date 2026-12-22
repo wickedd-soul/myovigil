@@ -1,6 +1,6 @@
 import { writable } from 'svelte/store';
 
-const STORAGE_KEY = 'sleepwatch_app_state_v2';
+const STORAGE_KEY = 'myovigil_app_state_v1';
 
 export const defaultEvents = [
   {

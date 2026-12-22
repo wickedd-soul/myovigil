@@ -1,5 +1,5 @@
 """
-Local SQLite persistence for SleepWatch events, prescribed regimen, check-ins, and settings.
+Local SQLite persistence for MyoVigil events, prescribed regimen, check-ins, and settings.
 All data stays strictly on the user's machine.
 Copyright (c) 2026 Amrendra Kumar (wickedd-soul).
 """
@@ -50,7 +50,7 @@ DEFAULT_MEDICATIONS: list[dict[str, Any]] = [
 
 
 class Database:
-    """Thread-safe SQLite wrapper for SleepWatch local storage."""
+    """Thread-safe SQLite wrapper for MyoVigil local storage."""
 
     def __init__(self, db_path: Path | None = None) -> None:
         ensure_runtime_dirs()

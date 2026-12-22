@@ -263,7 +263,7 @@
       </div>
 
       <div class="mt-3.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-[11px] leading-relaxed text-amber-200">
-        <strong>No disconnect/shutdown alert:</strong> SleepWatch sends <strong>no</strong> warning if the camera, PC, or app stops working—caregivers should never assume monitoring is active just because no alert arrived. Keep your laptop plugged in with sleep mode disabled overnight.
+        <strong>No disconnect/shutdown alert:</strong> MyoVigil sends <strong>no</strong> warning if the camera, PC, or app stops working—caregivers should never assume monitoring is active just because no alert arrived. Keep your laptop plugged in with sleep mode disabled overnight.
       </div>
     </section>
 

@@ -70,7 +70,7 @@ class Notifier:
                 with clip_path.open("rb") as fh:
                     requests.post(
                         vid_url,
-                        data={"chat_id": target, "caption": "SleepWatch 30s pre-onset clip"},
+                        data={"chat_id": target, "caption": "MyoVigil 30s pre-onset clip"},
                         files={"video": fh},
                         timeout=20,
                     )

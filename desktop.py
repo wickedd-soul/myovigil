@@ -1,5 +1,5 @@
 """
-Desktop application entrypoint for SleepWatch.
+Desktop application entrypoint for MyoVigil.
 Automatically picks a free localhost port, starts FastAPI in the background,
 and opens a native OS WebView window (Edge WebView2 on Windows, WebKit on macOS)
 so end users never touch a terminal or browser port.
@@ -22,7 +22,7 @@ from backend.config import APP_NAME, APP_VERSION, LOG_DIR, ensure_runtime_dirs
 def _configure_gui_stdio() -> None:
     """Ensure frozen Windows GUI apps (where stdout/stderr are None) can log safely."""
     ensure_runtime_dirs()
-    log_file = LOG_DIR / "sleepwatch.log"
+    log_file = LOG_DIR / "myovigil.log"
     if sys.stdout is None or sys.stderr is None:
         stream = open(log_file, "a", encoding="utf-8", buffering=1)
         if sys.stdout is None:
@@ -35,7 +35,7 @@ def _show_fatal_error(title: str, message: str) -> None:
     """Display a native Windows error dialog if desktop startup fails."""
     try:
         ensure_runtime_dirs()
-        with open(LOG_DIR / "sleepwatch.log", "a", encoding="utf-8") as fh:
+        with open(LOG_DIR / "myovigil.log", "a", encoding="utf-8") as fh:
             fh.write(f"\n[{time.strftime('%Y-%m-%d %H:%M:%S')}] {title}: {message}\n")
     except Exception:
         pass
@@ -64,7 +64,7 @@ def wait_for_server(url: str, timeout_sec: float = 15.0) -> None:
                     return
         except Exception:
             time.sleep(0.15)
-    raise RuntimeError(f"Timed out waiting for local SleepWatch API server at {url}")
+    raise RuntimeError(f"Timed out waiting for local MyoVigil API server at {url}")
 
 
 def main() -> None:
@@ -107,8 +107,8 @@ def main() -> None:
     except Exception:
         tb = traceback.format_exc()
         _show_fatal_error(
-            "SleepWatch Startup Error",
-            f"SleepWatch failed to start cleanly.\nSee log in {LOG_DIR}\n\n{tb}",
+            "MyoVigil Startup Error",
+            f"MyoVigil failed to start cleanly.\nSee log in {LOG_DIR}\n\n{tb}",
         )
         raise
 

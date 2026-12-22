@@ -1,5 +1,5 @@
 """
-FastAPI backend server for SleepWatch.
+FastAPI backend server for MyoVigil.
 Exposes REST endpoints, hardware device discovery, live mic meter,
 recordings folder open/purge privacy controls, MJPEG live stream,
 saved H.264 MP4 clips, WebSocket alerts, and serves compiled Svelte UI.
@@ -117,7 +117,7 @@ def create_app(
         finally:
             engine.stop_background_loop()
 
-    app = FastAPI(title="SleepWatch Local API", version=APP_VERSION, lifespan=lifespan)
+    app = FastAPI(title="MyoVigil Local API", version=APP_VERSION, lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
@@ -263,7 +263,7 @@ def create_app(
         return notifier.send_telegram_alert(
             bot_token=settings.get("telegramBotToken", ""),
             chat_id=settings.get("telegramChat", ""),
-            message="SleepWatch Test Alert: Caregiver SOS connection is working.",
+            message="MyoVigil Test Alert: Caregiver SOS connection is working.",
         )
 
     @app.get("/api/events")

@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 """
-PyInstaller --onedir build specification for SleepWatch (Windows).
+PyInstaller --onedir build specification for MyoVigil (Windows).
 Bundles Python FastAPI + OpenCV + MediaPipe + SoundDevice + pywebview + Svelte dist.
 Copyright (c) 2026 Amrendra Kumar (wickedd-soul).
 """
@@ -59,7 +59,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="SleepWatch",
+    name="MyoVigil",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -70,7 +70,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=str(ROOT_DIR / "packaging" / "sleepwatch.ico"),
+    icon=str(ROOT_DIR / "packaging" / "myovigil.ico"),
 )
 
 coll = COLLECT(
@@ -80,5 +80,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="SleepWatch",
+    name="MyoVigil",
 )

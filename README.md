@@ -9,30 +9,30 @@
   All contributors must retain this copyright header and follow the offline-privacy rules below.
 -->
 
-# SleepWatch v0.2.0-alpha — Offline Nocturnal Seizure, Convulsion & Adherence Monitor
+# MyoVigil v0.2.0-alpha — Offline Nocturnal Epilepsy, JME & Adherence Monitor
 
 > **Download for Windows (No Python or Coding Setup Required):**  
-> Grab **`SleepWatch-Setup-0.2.0-alpha.exe`** from **[GitHub Releases](https://github.com/wickedd-soul/sleepwatch/releases/latest)** (`v0.2.0-alpha`).  
+> Grab **`MyoVigil-Setup-0.2.0-alpha.exe`** from **[GitHub Releases](https://github.com/wickedd-soul/myovigil/releases/latest)** (`v0.2.0-alpha`).  
 > *(Note: This early developmental alpha pre-release uses deterministic motion/FFT + pose/audio heuristics and is not yet Authenticode-signed, so Windows SmartScreen may show **"More info" -> "Run anyway"** until open-source code signing is connected.)*
 
 > **IMPORTANT NOTICE — NO CLINICAL DATASETS OR SEIZURE CLIPS YET (SEEKING CONTRIBUTORS):**  
 > **This project currently has NO real nocturnal seizure datasets or clinical seizure video clips; detection right now uses deterministic motion/FFT and audio heuristics calibrated only on synthetic test signals. We are actively looking for contributors (neuroscience students, researchers, clinicians, and ML engineers) to help gather publicly licensed or ethics-approved clinical/acted seizure clips and normal-sleep control datasets so we can train and validate our detection model efficiently—while keeping all user data 100% offline under GNU AGPLv3.**  
-> **Want to collaborate or share dataset leads?** **[Open a GitHub Issue](https://github.com/wickedd-soul/sleepwatch/issues)** · **[Email: work.amrendrakumar@gmail.com](mailto:work.amrendrakumar@gmail.com)** · **[Discord: ._lidocaine](https://discord.com/users/1354751811147403344)**
+> **Want to collaborate or share dataset leads?** **[Open a GitHub Issue](https://github.com/wickedd-soul/myovigil/issues)** · **[Email: work.amrendrakumar@gmail.com](mailto:work.amrendrakumar@gmail.com)** · **[Discord: ._lidocaine](https://discord.com/users/1354751811147403344)**
 
 > **Copyright & Attribution Notice:**  
 > `Copyright (c) 2026 Amrendra Kumar (wickedd-soul).`  
 > Licensed and maintained **open-source for life** under **GNU AGPLv3** (see [`LICENSE`](LICENSE)) so no third party can turn this codebase into a closed-source paid app or proprietary SaaS service. Any fork, contribution, or derivative work must preserve original author attribution, keep all copyright notices intact, and remain open source under the same license terms.
 
 > **Medical & Safety Disclaimer:**  
-> SleepWatch is an **experimental sleep-movement logging, medication-adherence, and caregiver alerting aid** designed to help patients and neurologists review overnight events. **It is NOT a certified medical device**, has **not** received CDSCO or FDA clearance, cannot read brain electrical spikes (EEG), and cannot detect non-motor/absence seizures without visible movement or audible cues. **Known Fail-Open Limitation:** Because SleepWatch runs locally with no cloud heartbeat, **it gives NO alert if the camera, PC, or app stops working**—caregivers must not assume silence means monitoring is running (keep the PC plugged in with OS sleep disabled). Always treat clinician-prescribed medications and emergency medical protocols as primary care.
+> MyoVigil is an **experimental sleep-movement logging, medication-adherence, and caregiver alerting aid** designed to help patients and neurologists review overnight events. **It is NOT a certified medical device**, has **not** received CDSCO or FDA clearance, cannot read brain electrical spikes (EEG), and cannot detect non-motor/absence seizures without visible movement or audible cues. **Known Fail-Open Limitation:** Because MyoVigil runs locally with no cloud heartbeat, **it gives NO alert if the camera, PC, or app stops working**—caregivers must not assume silence means monitoring is running (keep the PC plugged in with OS sleep disabled). Always treat clinician-prescribed medications and emergency medical protocols as primary care.
 
 ---
 
-## Why SleepWatch?
+## Why MyoVigil?
 
-Many existing seizure monitors are expensive wearables, tied to monthly cloud subscriptions, or focused on a single limb or single seizure type—and none combine **offline bedroom camera/audio event logging**, **quiet brief-jerk tracking (e.g., JME)**, and **prescribed medicine & sleep adherence** in one zero-cloud desktop app.
+Many existing seizure monitors are expensive wearables, tied to monthly cloud subscriptions, or focused on a single limb or single seizure type—and none combine **offline bedroom camera/audio event logging**, **quiet brief-jerk tracking (e.g., Juvenile Myoclonic Epilepsy / JME)**, and **prescribed medicine & sleep adherence** in one zero-cloud desktop app.
 
-SleepWatch runs **100% locally on the user's laptop or desktop** (Windows and macOS-compatible architecture) using a lightweight **Svelte + native OS WebView** dashboard backed by a **Python FastAPI + OpenCV + MediaPipe + WASAPI Audio + SQLite** engine:
+MyoVigil runs **100% locally on the user's laptop or desktop** (Windows and macOS-compatible architecture) using a lightweight **Svelte + native OS WebView** dashboard backed by a **Python FastAPI + OpenCV + MediaPipe + WASAPI Audio + SQLite** engine:
 
 - **Zero-Cloud Privacy:** All camera frames, audio levels, SQLite logs, and exported `.mp4` event clips stay strictly on the user's machine. Nothing is uploaded unless the user explicitly enables optional Telegram caregiver SOS alerts in Easy Setup.
 - **No Heavy Electron Bloat:** `desktop.py` embeds FastAPI on an ephemeral `127.0.0.1` port and renders the compiled Svelte UI inside the OS-native WebView (`Edge WebView2` on Windows, `WebKit` on macOS via `pywebview`).
@@ -78,13 +78,15 @@ SleepWatch runs **100% locally on the user's laptop or desktop** (Windows and ma
 ### 2026-12-22
 
 #### Front-end
+- **Rebrand from `SleepWatch` to `MyoVigil` (`v0.2.0-alpha`):** Updated UI branding, browser/window `<title>`, Sidebar label, `NightDimOverlay` status text, `DoctorReportView` summary footer, `TonightView` & `EasySetupView` limitation notices, `localStorage` state key (`myovigil_app_state_v1`), and exported JSON filename (`myovigil-doctor-summary.json`) to distinguish the epilepsy/JME-focused monitor from existing commercial `SleepWatch` apps.
 - **30-Second Auto-Dim Idle Timer & Preview Pause (`7c967cf`):** Fixed a bug where **Night Dim Mode** only worked via the manual demo preview and never dimmed automatically during overnight monitoring (`App.svelte`, `NightDimOverlay.svelte`, `TonightView.svelte`, `BedroomPreview.svelte`):
   - Added a `30_000 ms` inactivity countdown while **Night Watch** and **Night Dim Mode** are enabled, resetting on user activity (`pointerdown`, `keydown`, `mousemove`, `touchstart`, `wheel`).
   - Ensured any incoming or triggered **SOS countdown** (`sosOpen`) immediately dismisses the dim overlay so the red SOS Cancel button is never hidden.
   - Updated `NightDimOverlay.svelte` with a live `15 s` ticking bedroom clock, deeper `#010205` backdrop, and keyboard wake support (`Space` / `Enter` / `Escape`).
   - Paused live MJPEG `/video_feed` rendering and simulated canvas animation inside `BedroomPreview.svelte` while dimmed so the screen stays dark and idle overnight without interrupting backend recording.
 
-#### Back-end & CI
+#### Back-end, Packaging & CI
+- **Rebrand to `MyoVigil` & Windows Packaging Rename:** Updated `APP_NAME = "MyoVigil"`, SQLite path (`myovigil.db`), log filename (`myovigil.log`), FastAPI/Telegram alert strings, `packaging/myovigil.spec`, `packaging/make_icon.py` (`myovigil.ico`), `packaging/installer.iss` (`MyoVigil-Setup-0.2.0-alpha.exe`, dedicated `AppId`), GitHub Actions `.github/workflows/build-and-sign.yml` (`project-slug: myovigil`), and repository slug (`wickedd-soul/myovigil`).
 - **GitHub Actions Windows Build & SignPath Workflow (`5d97d20`):** Added `.github/workflows/build-and-sign.yml` to run fresh-clone `pytest backend\tests` (before building the frontend), compile the `PyInstaller --onedir` + Inno Setup installer on GitHub-hosted `windows-latest` runners, and integrate `signpath/github-action-submit-signing-request@v3` for SignPath Foundation Authenticode signing.
 
 ---
@@ -169,7 +171,7 @@ Yesterday's foundation release established the application shell, visual languag
 ## Project Structure
 
 ```text
-sleepwatch/
+myovigil/
 ├── .github/
 │   └── workflows/
 │       └── build-and-sign.yml       # GitHub Actions CI build, pytest, installer & SignPath signing
@@ -195,11 +197,11 @@ sleepwatch/
 │       └── test_api.py              # 7 integration tests for API, SPA traversal guard, DirectShow, WASAPI dB, alarm toggle
 ├── packaging/
 │   ├── build_windows.ps1            # One-command build pipeline (UI -> pytest -> PyInstaller -> Inno Setup)
-│   ├── installer.iss                # Inno Setup 6 script producing SleepWatch-Setup-0.2.0-alpha.exe
+│   ├── installer.iss                # Inno Setup 6 script producing MyoVigil-Setup-0.2.0-alpha.exe
 │   ├── make_icon.py                 # Generates multi-resolution Windows .ico badge
 │   ├── requirements-build.txt       # Build-only tools (pyinstaller, pillow)
-│   ├── sleepwatch.ico               # Application icon
-│   └── sleepwatch.spec              # PyInstaller --onedir bundle specification
+│   ├── myovigil.ico                 # Application icon
+│   └── myovigil.spec                # PyInstaller --onedir bundle specification
 └── frontend/
     ├── index.html
     ├── package.json
@@ -268,7 +270,7 @@ cd ..
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 
-# Launch SleepWatch in its native desktop window (no browser/port setup required):
+# Launch MyoVigil in its native desktop window (no browser/port setup required):
 .\.venv\Scripts\python.exe desktop.py
 ```
 
@@ -294,7 +296,7 @@ Runs Vite at `http://localhost:5173`. If the Python backend is not running, the 
 
 ## Roadmap
 
-- [x] **Windows Desktop Installer:** Standalone `SleepWatch-Setup-0.2.0-alpha.exe` published under [GitHub Releases](https://github.com/wickedd-soul/sleepwatch/releases/latest) (macOS `.dmg` planned next).
+- [x] **Windows Desktop Installer:** Standalone `MyoVigil-Setup-0.2.0-alpha.exe` published under [GitHub Releases](https://github.com/wickedd-soul/myovigil/releases/latest) (macOS `.dmg` planned next).
 - [ ] **Code-Signed Releases:** Set up open-source Authenticode signing (SignPath Foundation) under **GNU AGPLv3** to remove Windows SmartScreen warnings.
 - [ ] **Clinical & Dataset Validation:** Calibrate sensitivity and reduce false alarms using publicly licensed or ethics-approved nocturnal seizure and normal-sleep control datasets with medical & neuroscience collaborators.
 
@@ -312,7 +314,7 @@ Runs Vite at `http://localhost:5173`. If the Python backend is not running, the 
 ## Privacy, Ethics & Contributing
 
 - **100% Offline Patient Data:** All video/audio processing, SQLite databases (`data/`), and recorded clips (`recordings/`) remain strictly on the user's local device. Never commit real bedroom footage or patient data to Git/GitHub.
-- **Alpha Local Security Notes:** `serve_spa` confines static files strictly inside `frontend/dist`, and `desktop.py` binds a random localhost port. In headless port `8000` dev mode, mutating `POST` routes do not yet require an auth token, and optional Telegram/RTSP credentials are stored locally in plain-text SQLite (`sleepwatch.db`).
+- **Alpha Local Security Notes:** `serve_spa` confines static files strictly inside `frontend/dist`, and `desktop.py` binds a random localhost port. In headless port `8000` dev mode, mutating `POST` routes do not yet require an auth token, and optional Telegram/RTSP credentials are stored locally in plain-text SQLite (`myovigil.db`).
 - **Public/Simulated Data Only for Development:** Model calibration, unit tests, and community validation may only use publicly licensed datasets, synthetic canvas/video frames, or acted test footage.
 - **Open-Source Attribution:** Contributors agree that all code and ideas contributed to this repository remain open-source for life under **GNU AGPLv3** ([LICENSE](LICENSE)) with original author attribution (`Amrendra Kumar / wickedd-soul`) preserved.
-- **Collaborate / Get in Touch:** **[Open a GitHub Issue](https://github.com/wickedd-soul/sleepwatch/issues)** · **[work.amrendrakumar@gmail.com](mailto:work.amrendrakumar@gmail.com)** · **[Discord: ._lidocaine](https://discord.com/users/1354751811147403344)**
+- **Collaborate / Get in Touch:** **[Open a GitHub Issue](https://github.com/wickedd-soul/myovigil/issues)** · **[work.amrendrakumar@gmail.com](mailto:work.amrendrakumar@gmail.com)** · **[Discord: ._lidocaine](https://discord.com/users/1354751811147403344)**

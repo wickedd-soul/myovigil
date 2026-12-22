@@ -69,7 +69,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: unsigned-installer
-          path: dist/installer/SleepWatch-Setup-*.exe
+          path: dist/installer/MyoVigil-Setup-*.exe
           if-no-files-found: error
 
     outputs:
@@ -90,7 +90,7 @@ jobs:
         with:
           api-token: '${{ secrets.SIGNPATH_API_TOKEN }}'
           organization-id: '${{ vars.SIGNPATH_ORGANIZATION_ID }}'
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'sleepwatch' }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'myovigil' }}
           signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
           github-artifact-id: '${{ needs.build-windows.outputs.artifact-id }}'
           wait-for-completion: true
@@ -103,6 +103,6 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: ./signed-installer/SleepWatch-Setup-*.exe
+          files: ./signed-installer/MyoVigil-Setup-*.exe
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

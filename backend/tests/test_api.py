@@ -156,7 +156,7 @@ def test_local_alarm_toggle_persists(tmp_path: Path) -> None:
 def test_spa_blocks_path_traversal(tmp_path: Path) -> None:
     dist_dir = tmp_path / "dist"
     (dist_dir / "assets").mkdir(parents=True)
-    (dist_dir / "index.html").write_text("<html><body>SleepWatch SPA</body></html>", encoding="utf-8")
+    (dist_dir / "index.html").write_text("<html><body>MyoVigil SPA</body></html>", encoding="utf-8")
     (tmp_path / "secret.txt").write_text("TOP_SECRET_CREDENTIAL", encoding="utf-8")
 
     app = create_app(
@@ -167,7 +167,7 @@ def test_spa_blocks_path_traversal(tmp_path: Path) -> None:
     with TestClient(app) as client:
         root = client.get("/")
         assert root.status_code == 200
-        assert "SleepWatch SPA" in root.text
+        assert "MyoVigil SPA" in root.text
 
         # Normalized HTTP client requests must never leak files outside dist_dir
         for bad_path in ("/%2e%2e/secret.txt", "/../secret.txt"):

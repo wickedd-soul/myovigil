@@ -1,5 +1,5 @@
 """
-SleepWatch configuration and cross-platform path helpers.
+MyoVigil configuration and cross-platform path helpers.
 Handles both development runs and PyInstaller frozen (.exe / .app) bundles.
 Copyright (c) 2026 Amrendra Kumar (wickedd-soul).
 """
@@ -10,7 +10,7 @@ import os
 import sys
 from pathlib import Path
 
-APP_NAME = "SleepWatch"
+APP_NAME = "MyoVigil"
 APP_VERSION = "0.2.0-alpha"
 ALGORITHM_VERSION = "0.2.0-alpha-cv-audio"
 
@@ -38,7 +38,7 @@ RECORDINGS_DIR = USER_DATA_DIR / "recordings"
 LOG_DIR = USER_DATA_DIR / "logs"
 FRONTEND_DIST_DIR = ROOT_DIR / "frontend" / "dist"
 POSE_MODEL_PATH = ROOT_DIR / "backend" / "assets" / "pose_landmarker_lite.task"
-DB_PATH = DATA_DIR / "sleepwatch.db"
+DB_PATH = DATA_DIR / "myovigil.db"
 
 
 def ensure_runtime_dirs() -> None:

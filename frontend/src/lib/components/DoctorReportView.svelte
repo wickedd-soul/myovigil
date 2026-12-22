@@ -97,7 +97,7 @@
     <div class="flex flex-wrap justify-between gap-4 border-b border-slate-800 pb-4">
       <div>
         <h2 class="text-lg font-semibold">Neurologist Sleep-Event Summary</h2>
-        <p class="text-xs text-slate-400">Generated locally by SleepWatch · Flagged &amp; confirmed nocturnal episodes</p>
+        <p class="text-xs text-slate-400">Generated locally by MyoVigil · Flagged &amp; confirmed nocturnal episodes</p>
       </div>
       <div class="text-right text-xs text-slate-400">
         <div><strong>Patient:</strong> Self (Local Profile)</div>
