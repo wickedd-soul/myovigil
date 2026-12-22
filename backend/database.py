@@ -10,9 +10,10 @@ import json
 import sqlite3
 import threading
 import time
+from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from .config import ALGORITHM_VERSION, DB_PATH, ensure_runtime_dirs
 
@@ -60,62 +61,74 @@ class Database:
         self._init_schema()
         self._seed_defaults()
 
-    def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
-        conn.row_factory = sqlite3.Row
-        return conn
+    @contextmanager
+    def _session(self) -> Iterator[sqlite3.Connection]:
+        with self._lock:
+            conn = sqlite3.connect(str(self.db_path), timeout=30.0, check_same_thread=False)
+            conn.row_factory = sqlite3.Row
+            try:
+                conn.execute("PRAGMA busy_timeout = 5000")
+                with conn:
+                    yield conn
+            finally:
+                conn.close()
 
     def _init_schema(self) -> None:
-        with self._lock, self._connect() as conn:
-            conn.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS kv_store (
-                    key TEXT PRIMARY KEY,
-                    value TEXT NOT NULL
-                );
-
-                CREATE TABLE IF NOT EXISTS medications (
-                    id TEXT PRIMARY KEY,
-                    name TEXT NOT NULL,
-                    dose TEXT NOT NULL,
-                    time TEXT NOT NULL,
-                    status TEXT NOT NULL DEFAULT 'upcoming',
-                    last_taken_date TEXT DEFAULT '',
-                    last_reminded_date TEXT DEFAULT ''
-                );
-
-                CREATE TABLE IF NOT EXISTS checkins (
-                    day TEXT PRIMARY KEY,
-                    actual_sleep_hours REAL NOT NULL DEFAULT 7.5,
-                    groggy TEXT NOT NULL DEFAULT 'No'
-                );
-
-                CREATE TABLE IF NOT EXISTS events (
-                    id TEXT PRIMARY KEY,
-                    type TEXT NOT NULL,
-                    badge_text TEXT NOT NULL,
-                    created_at TEXT NOT NULL,
-                    date_label TEXT NOT NULL,
-                    time_label TEXT NOT NULL,
-                    duration_sec INTEGER NOT NULL,
-                    sos_text TEXT NOT NULL,
-                    status TEXT NOT NULL DEFAULT 'unreviewed',
-                    note TEXT NOT NULL DEFAULT '',
-                    clip_filename TEXT NOT NULL DEFAULT '',
-                    peak_hz REAL NOT NULL DEFAULT 0.0,
-                    motion_score REAL NOT NULL DEFAULT 0.0,
-                    audio_score REAL NOT NULL DEFAULT 0.0,
-                    algorithm_version TEXT NOT NULL DEFAULT ''
-                );
-                """
+        ddl_statements = (
+            """
+            CREATE TABLE IF NOT EXISTS kv_store (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
             )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS medications (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                dose TEXT NOT NULL,
+                time TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'upcoming',
+                last_taken_date TEXT DEFAULT '',
+                last_reminded_date TEXT DEFAULT ''
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS checkins (
+                day TEXT PRIMARY KEY,
+                actual_sleep_hours REAL NOT NULL DEFAULT 7.5,
+                groggy TEXT NOT NULL DEFAULT 'No'
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS events (
+                id TEXT PRIMARY KEY,
+                type TEXT NOT NULL,
+                badge_text TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                date_label TEXT NOT NULL,
+                time_label TEXT NOT NULL,
+                duration_sec INTEGER NOT NULL,
+                sos_text TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'unreviewed',
+                note TEXT NOT NULL DEFAULT '',
+                clip_filename TEXT NOT NULL DEFAULT '',
+                peak_hz REAL NOT NULL DEFAULT 0.0,
+                motion_score REAL NOT NULL DEFAULT 0.0,
+                audio_score REAL NOT NULL DEFAULT 0.0,
+                algorithm_version TEXT NOT NULL DEFAULT ''
+            )
+            """,
+        )
+        with self._session() as conn:
+            for stmt in ddl_statements:
+                conn.execute(stmt)
             # Safe migration if DB was created before last_reminded_date existed
             cols = [r["name"] for r in conn.execute("PRAGMA table_info(medications)").fetchall()]
             if "last_reminded_date" not in cols:
                 conn.execute("ALTER TABLE medications ADD COLUMN last_reminded_date TEXT DEFAULT ''")
 
     def _seed_defaults(self) -> None:
-        with self._lock, self._connect() as conn:
+        with self._session() as conn:
             for key, val in (("settings", DEFAULT_SETTINGS), ("regimen", DEFAULT_REGIMEN)):
                 existing = conn.execute("SELECT 1 FROM kv_store WHERE key = ?", (key,)).fetchone()
                 if not existing:
@@ -145,7 +158,7 @@ class Database:
                 )
 
     def get_settings(self) -> dict[str, Any]:
-        with self._lock, self._connect() as conn:
+        with self._session() as conn:
             row = conn.execute("SELECT value FROM kv_store WHERE key = 'settings'").fetchone()
             stored = json.loads(row["value"]) if row else {}
             return {**DEFAULT_SETTINGS, **stored}
@@ -153,7 +166,7 @@ class Database:
     def update_settings(self, patch: dict[str, Any]) -> dict[str, Any]:
         current = self.get_settings()
         updated = {**current, **{k: v for k, v in patch.items() if k in DEFAULT_SETTINGS}}
-        with self._lock, self._connect() as conn:
+        with self._session() as conn:
             conn.execute(
                 "INSERT OR REPLACE INTO kv_store (key, value) VALUES ('settings', ?)",
                 (json.dumps(updated),),
@@ -161,7 +174,7 @@ class Database:
         return updated
 
     def get_regimen(self) -> dict[str, Any]:
-        with self._lock, self._connect() as conn:
+        with self._session() as conn:
             row = conn.execute("SELECT value FROM kv_store WHERE key = 'regimen'").fetchone()
             reg = {**DEFAULT_REGIMEN, **(json.loads(row["value"]) if row else {})}
             meds = [
@@ -174,7 +187,7 @@ class Database:
         return reg
 
     def update_regimen(self, patch: dict[str, Any]) -> dict[str, Any]:
-        with self._lock, self._connect() as conn:
+        with self._session() as conn:
             row = conn.execute("SELECT value FROM kv_store WHERE key = 'regimen'").fetchone()
             current = {**DEFAULT_REGIMEN, **(json.loads(row["value"]) if row else {})}
             updated = {**current, **{k: v for k, v in patch.items() if k in DEFAULT_REGIMEN}}
@@ -186,7 +199,7 @@ class Database:
 
     def add_medication(self, name: str, dose: str, time_str: str) -> dict[str, Any]:
         med_id = f"med-{int(time.time() * 1000)}"
-        with self._lock, self._connect() as conn:
+        with self._session() as conn:
             conn.execute(
                 "INSERT INTO medications (id, name, dose, time, status) VALUES (?, ?, ?, ?, 'upcoming')",
                 (med_id, name.strip(), dose.strip() or "1 dose", time_str or "21:00"),
@@ -200,7 +213,7 @@ class Database:
         }
 
     def remove_medication(self, med_id: str) -> None:
-        with self._lock, self._connect() as conn:
+        with self._session() as conn:
             conn.execute("DELETE FROM medications WHERE id = ?", (med_id,))
 
     def set_medication_status(
@@ -211,7 +224,7 @@ class Database:
         reminded_today: bool = False,
     ) -> dict[str, Any] | None:
         today = date.today().isoformat()
-        with self._lock, self._connect() as conn:
+        with self._session() as conn:
             row = conn.execute(
                 "SELECT id, name, dose, time, status, last_reminded_date FROM medications WHERE id = ?",
                 (med_id,),
@@ -230,7 +243,7 @@ class Database:
 
     def get_checkin(self) -> dict[str, Any]:
         today = date.today().isoformat()
-        with self._lock, self._connect() as conn:
+        with self._session() as conn:
             row = conn.execute(
                 "SELECT actual_sleep_hours, groggy FROM checkins WHERE day = ?", (today,)
             ).fetchone()
@@ -247,7 +260,7 @@ class Database:
         new_hrs = current["actualSleepHours"] if actual_sleep_hours is None else max(0.0, min(16.0, float(actual_sleep_hours)))
         new_groggy = current["groggy"] if groggy is None else ("Yes" if groggy == "Yes" else "No")
         today = date.today().isoformat()
-        with self._lock, self._connect() as conn:
+        with self._session() as conn:
             conn.execute(
                 "INSERT OR REPLACE INTO checkins (day, actual_sleep_hours, groggy) VALUES (?, ?, ?)",
                 (today, new_hrs, new_groggy),
@@ -275,7 +288,7 @@ class Database:
         time_label = now.strftime("%I:%M %p").lstrip("0")
         iso = now.isoformat(timespec="seconds")
 
-        with self._lock, self._connect() as conn:
+        with self._session() as conn:
             conn.execute(
                 """
                 INSERT INTO events (
@@ -333,12 +346,12 @@ class Database:
         }
 
     def get_event(self, event_id: str) -> dict[str, Any] | None:
-        with self._lock, self._connect() as conn:
+        with self._session() as conn:
             row = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
             return self._format_event_row(row) if row else None
 
     def list_events(self) -> list[dict[str, Any]]:
-        with self._lock, self._connect() as conn:
+        with self._session() as conn:
             rows = conn.execute("SELECT * FROM events ORDER BY created_at DESC").fetchall()
             return [self._format_event_row(r) for r in rows]
 
@@ -350,7 +363,7 @@ class Database:
         note: str | None = None,
         sos_text: str | None = None,
     ) -> dict[str, Any] | None:
-        with self._lock, self._connect() as conn:
+        with self._session() as conn:
             row = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
             if not row:
                 return None
@@ -365,5 +378,5 @@ class Database:
 
     def clear_clip_references(self) -> None:
         """Clear saved clip filenames after user purges recordings for privacy."""
-        with self._lock, self._connect() as conn:
+        with self._session() as conn:
             conn.execute("UPDATE events SET clip_filename = ''")
