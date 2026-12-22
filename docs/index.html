@@ -21,6 +21,7 @@
     />
     <meta property="og:url" content="https://wickedd-soul.github.io/myovigil/" />
     <meta name="twitter:card" content="summary" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none'%3E%3Crect width='32' height='32' rx='8' fill='%230e1629'/%3E%3Cpath d='M21.5 19.8A9.5 9.5 0 0 1 12.2 6.5a9.5 9.5 0 1 0 13.3 13.3c-1.2.4-2.6.4-4 0Z' fill='%23818CF8'/%3E%3Cpath d='M6 17h4l2-4 3 8 2-4h5' stroke='%23E0E7FF' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -42,201 +43,712 @@
     </script>
     <style>
       :root {
-        --bg: #0b1120;
-        --panel: #131c31;
-        --panel-2: #18233c;
-        --border: rgba(148, 163, 184, 0.16);
+        --bg: #070c18;
+        --bg-soft: #0b1120;
+        --panel: #111a2e;
+        --panel-2: #16213a;
+        --panel-3: #0d1526;
+        --border: rgba(148, 163, 184, 0.14);
+        --border-strong: rgba(129, 140, 248, 0.35);
         --text: #f8fafc;
+        --text-soft: #cbd5e1;
         --muted: #94a3b8;
         --indigo: #818cf8;
         --indigo-strong: #6366f1;
         --emerald: #34d399;
         --amber: #fbbf24;
+        --rose: #fb7185;
       }
+
       * {
         box-sizing: border-box;
       }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
       body {
         margin: 0;
         font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        background: radial-gradient(circle at top right, rgba(99, 102, 241, 0.14), transparent 36%), var(--bg);
+        background:
+          radial-gradient(ellipse 80% 50% at 50% -10%, rgba(99, 102, 241, 0.2), transparent),
+          radial-gradient(ellipse 50% 40% at 90% 20%, rgba(16, 185, 129, 0.08), transparent),
+          var(--bg);
         color: var(--text);
         line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
       }
+
       a {
         color: #a5b4fc;
         text-decoration: none;
       }
+
       a:hover {
         text-decoration: underline;
       }
+
       .wrap {
-        max-width: 1040px;
+        max-width: 1120px;
         margin: 0 auto;
-        padding: 32px 20px 64px;
+        padding: 0 22px;
       }
-      header {
+
+      /* Sticky glass navbar */
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 40;
+        backdrop-filter: blur(14px);
+        background: rgba(7, 12, 24, 0.78);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .topbar-inner {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 16px;
-        padding-bottom: 24px;
-        border-bottom: 1px solid var(--border);
+        gap: 14px;
+        padding: 14px 0;
       }
+
       .brand {
         display: flex;
         align-items: center;
-        gap: 12px;
+        gap: 11px;
+        color: var(--text);
       }
+
+      .brand:hover {
+        text-decoration: none;
+      }
+
       .brand-mark {
-        width: 44px;
-        height: 44px;
-        border-radius: 12px;
-        background: rgba(99, 102, 241, 0.15);
-        border: 1px solid rgba(129, 140, 248, 0.35);
+        width: 38px;
+        height: 38px;
+        border-radius: 11px;
+        background: linear-gradient(135deg, rgba(99, 102, 241, 0.22), rgba(129, 140, 248, 0.08));
+        border: 1px solid var(--border-strong);
         display: grid;
         place-items: center;
+        box-shadow: 0 0 24px rgba(99, 102, 241, 0.16);
       }
-      .brand-title {
-        font-size: 20px;
+
+      .brand-name {
+        font-size: 18px;
         font-weight: 700;
         letter-spacing: -0.02em;
       }
-      .badge {
+
+      .badge-alpha {
         display: inline-block;
         padding: 2px 8px;
         border-radius: 999px;
         font-size: 11px;
         font-weight: 600;
-        background: rgba(251, 191, 36, 0.14);
+        background: rgba(251, 191, 36, 0.12);
         color: var(--amber);
-        border: 1px solid rgba(251, 191, 36, 0.32);
-        vertical-align: middle;
+        border: 1px solid rgba(251, 191, 36, 0.3);
         margin-left: 6px;
+        vertical-align: middle;
       }
+
       .nav-links {
         display: flex;
         flex-wrap: wrap;
-        gap: 14px;
-        font-size: 14px;
-      }
-      .hero {
-        padding: 40px 0 28px;
-      }
-      h1 {
-        margin: 0 0 14px;
-        font-size: clamp(28px, 4vw, 40px);
-        line-height: 1.18;
-        letter-spacing: -0.025em;
-      }
-      .lead {
-        max-width: 760px;
-        font-size: 17px;
-        color: #cbd5e1;
-        margin: 0 0 24px;
-      }
-      .cta-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 12px;
         align-items: center;
+        gap: 18px;
+        font-size: 13.5px;
       }
-      .btn {
+
+      .nav-links a {
+        color: var(--text-soft);
+        font-weight: 500;
+      }
+
+      .nav-links a:hover {
+        color: var(--text);
+        text-decoration: none;
+      }
+
+      .nav-cta {
+        padding: 7px 14px;
+        border-radius: 9px;
+        background: rgba(99, 102, 241, 0.16);
+        border: 1px solid var(--border-strong);
+        color: #c7d2fe !important;
+      }
+
+      /* Hero */
+      .hero {
+        padding: 54px 0 36px;
+        text-align: center;
+      }
+
+      .eyebrow {
         display: inline-flex;
         align-items: center;
         gap: 8px;
-        padding: 12px 20px;
-        border-radius: 12px;
-        font-size: 14px;
+        padding: 5px 13px;
+        border-radius: 999px;
+        background: rgba(52, 211, 153, 0.08);
+        border: 1px solid rgba(52, 211, 153, 0.28);
+        color: #6ee7b7;
+        font-size: 12px;
         font-weight: 600;
-        transition: opacity 0.15s ease;
+        letter-spacing: 0.01em;
+        margin-bottom: 18px;
       }
+
+      .dot-live {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--emerald);
+        box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.18);
+      }
+
+      h1 {
+        margin: 0 auto 16px;
+        max-width: 820px;
+        font-size: clamp(32px, 5vw, 52px);
+        line-height: 1.1;
+        letter-spacing: -0.03em;
+        background: linear-gradient(180deg, #ffffff 0%, #cbd5e1 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+
+      .lead {
+        max-width: 700px;
+        margin: 0 auto 28px;
+        font-size: 17px;
+        color: var(--text-soft);
+      }
+
+      .cta-row {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 12px;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        padding: 13px 22px;
+        border-radius: 12px;
+        font-size: 14.5px;
+        font-weight: 600;
+        cursor: pointer;
+        border: 0;
+        transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+      }
+
       .btn:hover {
         text-decoration: none;
-        opacity: 0.92;
+        transform: translateY(-1px);
       }
+
       .btn-primary {
-        background: var(--indigo-strong);
+        background: linear-gradient(135deg, #6366f1, #4f46e5);
         color: #ffffff;
+        box-shadow: 0 10px 28px rgba(79, 70, 229, 0.34);
       }
+
       .btn-secondary {
         background: var(--panel);
         color: var(--text);
         border: 1px solid var(--border);
       }
-      .meta-note {
-        margin-top: 12px;
+
+      .btn-secondary:hover {
+        border-color: var(--border-strong);
+      }
+
+      .hash-bar {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        margin-top: 16px;
+        padding: 6px 12px;
+        border-radius: 10px;
+        background: rgba(17, 26, 46, 0.72);
+        border: 1px solid var(--border);
         font-size: 12px;
         color: var(--muted);
       }
+
       .mono {
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-        word-break: break-all;
-      }
-      .alert {
-        margin-top: 22px;
-        padding: 16px 18px;
-        border-radius: 14px;
-        font-size: 14px;
-      }
-      .alert-amber {
-        background: rgba(251, 191, 36, 0.08);
-        border: 1px solid rgba(251, 191, 36, 0.35);
-        color: #fde68a;
-      }
-      .alert-slate {
-        background: var(--panel);
-        border: 1px solid var(--border);
         color: #cbd5e1;
       }
-      .grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-        gap: 16px;
-        margin: 28px 0;
+
+      .copy-btn {
+        background: rgba(129, 140, 248, 0.14);
+        color: #c7d2fe;
+        border: 1px solid rgba(129, 140, 248, 0.3);
+        border-radius: 6px;
+        padding: 2px 8px;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
       }
-      .card {
+
+      .copy-btn:hover {
+        background: rgba(129, 140, 248, 0.24);
+      }
+
+      /* Dataset notice banner */
+      .banner-amber {
+        margin: 26px auto 0;
+        max-width: 920px;
+        text-align: left;
+        display: flex;
+        gap: 14px;
+        align-items: flex-start;
+        padding: 16px 20px;
+        border-radius: 14px;
+        background: linear-gradient(135deg, rgba(251, 191, 36, 0.1), rgba(245, 158, 11, 0.04));
+        border: 1px solid rgba(251, 191, 36, 0.35);
+        font-size: 13.5px;
+        color: #fde68a;
+      }
+
+      .banner-amber strong {
+        color: #fef3c7;
+      }
+
+      /* Interactive Mockup Window */
+      .showcase {
+        margin: 42px auto 0;
+        border-radius: 18px;
+        background: var(--bg-soft);
+        border: 1px solid rgba(129, 140, 248, 0.25);
+        box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
+        overflow: hidden;
+      }
+
+      .win-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 11px 16px;
+        background: #0a101f;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .win-dots {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+
+      .win-dots span {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+      }
+
+      .win-title {
+        font-size: 12px;
+        color: var(--muted);
+        font-weight: 500;
+      }
+
+      .tab-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .tab-btn {
+        background: transparent;
+        border: 1px solid transparent;
+        color: var(--muted);
+        padding: 6px 12px;
+        border-radius: 8px;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.14s ease;
+      }
+
+      .tab-btn:hover {
+        color: var(--text);
+        background: rgba(255, 255, 255, 0.04);
+      }
+
+      .tab-btn.active {
+        color: var(--text);
+        background: rgba(99, 102, 241, 0.18);
+        border-color: rgba(129, 140, 248, 0.4);
+      }
+
+      .win-body {
+        display: grid;
+        grid-template-columns: 200px 1fr;
+        min-height: 360px;
+      }
+
+      .mock-sidebar {
+        background: #0d1527;
+        border-right: 1px solid var(--border);
+        padding: 18px 14px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+
+      .mock-nav-item {
+        padding: 8px 10px;
+        border-radius: 9px;
+        font-size: 12.5px;
+        color: var(--muted);
+        margin-bottom: 4px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .mock-nav-item.active {
+        background: rgba(99, 102, 241, 0.16);
+        color: var(--text);
+        border: 1px solid rgba(129, 140, 248, 0.3);
+      }
+
+      .pill-count {
+        background: var(--indigo-strong);
+        color: #fff;
+        font-size: 10px;
+        padding: 1px 6px;
+        border-radius: 999px;
+      }
+
+      .mock-privacy {
+        font-size: 11px;
+        color: #6ee7b7;
+        padding: 7px 10px;
+        border-radius: 999px;
+        border: 1px solid rgba(52, 211, 153, 0.25);
+        background: rgba(52, 211, 153, 0.06);
+        text-align: center;
+      }
+
+      .mock-stage {
+        padding: 20px;
+      }
+
+      .tab-panel {
+        display: none;
+      }
+
+      .tab-panel.active {
+        display: block;
+      }
+
+      .mock-head {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+
+      .mock-head h3 {
+        margin: 0;
+        font-size: 17px;
+      }
+
+      .status-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .s-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 11px;
+        padding: 4px 9px;
+        border-radius: 999px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        color: var(--text-soft);
+      }
+
+      .s-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--emerald);
+      }
+
+      .mock-grid {
+        display: grid;
+        grid-template-columns: 1.05fr 0.95fr;
+        gap: 14px;
+      }
+
+      .mock-card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 14px;
+      }
+
+      .cam-sim {
+        position: relative;
+        height: 162px;
+        border-radius: 10px;
+        overflow: hidden;
+        background: linear-gradient(180deg, #0a1224, #050914);
+        border: 1px solid rgba(148, 163, 184, 0.16);
+      }
+
+      @keyframes breathe {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-2.5px); }
+      }
+
+      .cam-bed-pulse {
+        animation: breathe 4s ease-in-out infinite;
+      }
+
+      .cam-tag {
+        position: absolute;
+        font-size: 10.5px;
+        padding: 3px 8px;
+        border-radius: 999px;
+        background: rgba(11, 17, 32, 0.85);
+        border: 1px solid rgba(148, 163, 184, 0.2);
+        color: #cbd5e1;
+      }
+
+      .mock-btn-watch {
+        margin-top: 10px;
+        width: 100%;
+        text-align: center;
+        padding: 9px;
+        border-radius: 9px;
+        background: var(--indigo-strong);
+        color: #fff;
+        font-size: 12.5px;
+        font-weight: 600;
+      }
+
+      .dose-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 10px;
+        border-radius: 9px;
+        background: var(--panel-2);
+        border: 1px solid var(--border);
+        font-size: 12px;
+        margin-top: 8px;
+      }
+
+      .tag-ok {
+        color: var(--emerald);
+        font-weight: 600;
+        font-size: 11px;
+      }
+
+      .tag-warn {
+        color: var(--amber);
+        font-weight: 600;
+        font-size: 11px;
+      }
+
+      .meter-track {
+        height: 10px;
+        border-radius: 999px;
+        background: #09101f;
+        overflow: hidden;
+        margin: 8px 0;
+      }
+
+      @keyframes vu {
+        0%, 100% { width: 32%; }
+        50% { width: 64%; }
+      }
+
+      .meter-fill {
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #818cf8, #34d399);
+        animation: vu 2.6s ease-in-out infinite;
+      }
+
+      /* Sections */
+      section.block {
+        padding: 56px 0 12px;
+      }
+
+      .sec-head {
+        text-align: center;
+        max-width: 680px;
+        margin: 0 auto 30px;
+      }
+
+      .sec-head h2 {
+        margin: 0 0 8px;
+        font-size: clamp(24px, 3vw, 32px);
+        letter-spacing: -0.02em;
+      }
+
+      .sec-head p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 15px;
+      }
+
+      .features-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+        gap: 16px;
+      }
+
+      .f-card {
         background: var(--panel);
         border: 1px solid var(--border);
         border-radius: 16px;
-        padding: 20px;
+        padding: 22px;
+        transition: border-color 0.15s ease, transform 0.15s ease;
       }
-      .card h2 {
+
+      .f-card:hover {
+        border-color: rgba(129, 140, 248, 0.38);
+        transform: translateY(-2px);
+      }
+
+      .f-icon {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        background: rgba(99, 102, 241, 0.14);
+        border: 1px solid rgba(129, 140, 248, 0.28);
+        color: var(--indigo);
+        display: grid;
+        place-items: center;
+        margin-bottom: 14px;
+      }
+
+      .f-card h3 {
         margin: 0 0 8px;
         font-size: 16px;
-        color: var(--text);
       }
-      .card p {
+
+      .f-card p {
         margin: 0;
         font-size: 13.5px;
         color: var(--muted);
       }
-      section {
-        margin-top: 30px;
+
+      /* 3-Step Pipeline */
+      .steps-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 16px;
       }
-      h2.sec-title {
-        font-size: 20px;
-        margin: 0 0 12px;
+
+      .step-card {
+        background: linear-gradient(180deg, var(--panel), #0e1729);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 22px;
       }
-      .policy-box {
+
+      .step-num {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #a5b4fc;
+        margin-bottom: 8px;
+      }
+
+      .step-card h3 {
+        margin: 0 0 8px;
+        font-size: 16px;
+      }
+
+      .step-card p {
+        margin: 0;
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+
+      /* Governance & Contribute */
+      .split {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+        gap: 18px;
+      }
+
+      .panel-box {
         background: var(--panel);
         border: 1px solid var(--border);
         border-radius: 16px;
-        padding: 20px;
-        font-size: 14px;
-        color: #cbd5e1;
+        padding: 24px;
       }
-      .policy-box ul {
-        margin: 8px 0 0;
-        padding-left: 20px;
+
+      .panel-box h3 {
+        margin: 0 0 12px;
+        font-size: 17px;
       }
-      .policy-box li + li {
-        margin-top: 8px;
+
+      .panel-box ul {
+        margin: 0;
+        padding-left: 18px;
+        font-size: 13.5px;
+        color: var(--text-soft);
       }
+
+      .panel-box li + li {
+        margin-top: 10px;
+      }
+
+      .contact-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 16px;
+      }
+
+      .c-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 8px 13px;
+        border-radius: 10px;
+        background: var(--panel-2);
+        border: 1px solid var(--border);
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--text);
+      }
+
+      .c-pill:hover {
+        border-color: var(--border-strong);
+        text-decoration: none;
+      }
+
       footer {
-        margin-top: 44px;
-        padding-top: 20px;
+        margin-top: 56px;
+        padding: 24px 0 40px;
         border-top: 1px solid var(--border);
         font-size: 13px;
         color: var(--muted);
@@ -245,139 +757,441 @@
         justify-content: space-between;
         gap: 12px;
       }
+
+      @media (max-width: 760px) {
+        .win-body {
+          grid-template-columns: 1fr;
+        }
+        .mock-sidebar {
+          display: none;
+        }
+        .mock-grid {
+          grid-template-columns: 1fr;
+        }
+      }
     </style>
   </head>
   <body>
-    <div class="wrap">
-      <header>
-        <div class="brand">
+    <header class="topbar">
+      <div class="wrap topbar-inner">
+        <a class="brand" href="#top">
           <div class="brand-mark" aria-hidden="true">
-            <svg width="26" height="26" viewBox="0 0 32 32" fill="none">
+            <svg width="22" height="22" viewBox="0 0 32 32" fill="none">
               <path d="M21.5 19.8A9.5 9.5 0 0 1 12.2 6.5a9.5 9.5 0 1 0 13.3 13.3c-1.2.4-2.6.4-4 0Z" fill="#818CF8" />
               <path d="M6 17h4l2-4 3 8 2-4h5" stroke="#E0E7FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </div>
           <div>
-            <span class="brand-title">MyoVigil</span>
-            <span class="badge">v0.2.0-alpha</span>
+            <span class="brand-name">MyoVigil</span>
+            <span class="badge-alpha">v0.2.0-alpha</span>
+          </div>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#preview">UI Preview</a>
+          <a href="#features">Features</a>
+          <a href="#how-it-works">How It Works</a>
+          <a href="#safety">Safety &amp; Policy</a>
+          <a href="#contribute">Contribute</a>
+          <a class="nav-cta" href="https://github.com/wickedd-soul/myovigil">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="top" class="wrap">
+      <!-- Hero -->
+      <section class="hero">
+        <div class="eyebrow">
+          <span class="dot-live"></span>
+          <span>100% Offline · Zero Cloud · Open-Source Under GNU AGPLv3</span>
+        </div>
+
+        <h1>Overnight Epilepsy, JME Jerk &amp; Adherence Monitor</h1>
+        <p class="lead">
+          <strong>MyoVigil</strong> turns an ordinary Windows laptop, webcam or IR camera, and bedside microphone into a
+          private overnight monitor—capturing both sustained nocturnal movement and brief myoclonic jerks while keeping
+          every video clip and dose log strictly on your device.
+        </p>
+
+        <div class="cta-row">
+          <a
+            class="btn btn-primary"
+            href="https://github.com/wickedd-soul/myovigil/releases/download/v0.2.0-alpha/MyoVigil-Setup-0.2.0-alpha.exe"
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            Download for Windows (.exe · 151.76 MB)
+          </a>
+          <a class="btn btn-secondary" href="https://github.com/wickedd-soul/myovigil/releases">
+            All Releases &amp; Notes
+          </a>
+          <a class="btn btn-secondary" href="https://github.com/wickedd-soul/myovigil">
+            Source on GitHub
+          </a>
+        </div>
+
+        <div class="hash-bar">
+          <span><strong>SHA-256:</strong></span>
+          <span class="mono" id="shaValue">C83D542DCA96A86726A7A829952F05DBF327FA7A4107A1D7EC70A5BE6467B946</span>
+          <button type="button" class="copy-btn" id="copyShaBtn">Copy</button>
+        </div>
+
+        <p style="margin-top: 10px; font-size: 12px; color: var(--muted);">
+          Windows 10/11 (x64) · Native OS WebView + Python Engine bundled (no coding or Python install required) ·
+          <em>SmartScreen may prompt "More info → Run anyway" until SignPath code signing is connected.</em>
+        </p>
+
+        <div class="banner-amber">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;margin-top:2px" aria-hidden="true">
+            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+            <line x1="12" y1="9" x2="12" y2="13" />
+            <line x1="12" y1="17" x2="12.01" y2="17" />
+          </svg>
+          <div>
+            <strong>Developmental Alpha — No Clinical Seizure Datasets Yet (Contributors Wanted):</strong>
+            Current detection uses deterministic motion, 1.5–6.0 Hz FFT oscillation, offline
+            <span class="mono">PoseLandmarker</span> joint velocity, and bedside-audio heuristics verified only on
+            synthetic test signals. We are actively seeking <strong>neuroscience students, clinicians, researchers, and
+            ML engineers</strong> to help gather publicly licensed or ethics-approved seizure clips and normal-sleep
+            control datasets.
           </div>
         </div>
-        <nav class="nav-links" aria-label="Links">
-          <a href="https://github.com/wickedd-soul/myovigil">GitHub Repo</a>
-          <a href="https://github.com/wickedd-soul/myovigil/releases">Releases</a>
-          <a href="https://github.com/wickedd-soul/myovigil/issues">Issues &amp; Datasets</a>
-          <a href="mailto:work.amrendrakumar@gmail.com">Email</a>
-          <a href="https://discord.com/users/1354751811147403344">Discord (._lidocaine)</a>
-        </nav>
-      </header>
+      </section>
 
-      <main>
-        <section class="hero">
-          <h1>Offline Nocturnal Epilepsy, JME &amp; Adherence Monitor</h1>
-          <p class="lead">
-            <strong>MyoVigil</strong> runs 100% locally on your Windows PC—using bedroom camera/audio movement analysis,
-            offline skeletal pose tracking, a 30-second pre-onset H.264 clip buffer, and a prescribed medication &amp;
-            sleep adherence tracker with printable neurologist reports.
-          </p>
+      <!-- Interactive App Preview -->
+      <section id="preview" class="showcase" aria-label="Interactive Dashboard Preview">
+        <div class="win-bar">
+          <div class="win-dots">
+            <span style="background:#ef4444"></span>
+            <span style="background:#f59e0b"></span>
+            <span style="background:#10b981"></span>
+            <span class="win-title" style="margin-left:8px;">MyoVigil v0.2.0-alpha — Desktop Preview</span>
+          </div>
+          <div class="tab-bar" role="tablist">
+            <button type="button" class="tab-btn active" data-tab="tonight">Tonight</button>
+            <button type="button" class="tab-btn" data-tab="review">Morning Review</button>
+            <button type="button" class="tab-btn" data-tab="report">Doctor Report</button>
+            <button type="button" class="tab-btn" data-tab="setup">Easy Setup</button>
+          </div>
+        </div>
 
-          <div class="cta-row">
-            <a
-              class="btn btn-primary"
-              href="https://github.com/wickedd-soul/myovigil/releases/download/v0.2.0-alpha/MyoVigil-Setup-0.2.0-alpha.exe"
-            >
-              Download for Windows (.exe · 151.76 MB)
-            </a>
-            <a class="btn btn-secondary" href="https://github.com/wickedd-soul/myovigil">
-              View Source Code (GNU AGPLv3)
-            </a>
-          </div>
-          <p class="meta-note">
-            Release <strong>v0.2.0-alpha</strong> · Windows 10/11 (x64) ·
-            SHA-256: <span class="mono">C83D542DCA96A86726A7A829952F05DBF327FA7A4107A1D7EC70A5BE6467B946</span><br />
-            <em>Early alpha pre-release: Windows SmartScreen may prompt "More info → Run anyway" until SignPath code signing is connected.</em>
-          </p>
+        <div class="win-body">
+          <aside class="mock-sidebar" aria-hidden="true">
+            <div>
+              <div class="mock-nav-item active" data-tab="tonight"><span>Tonight</span></div>
+              <div class="mock-nav-item" data-tab="review"><span>Morning Review</span><span class="pill-count">2</span></div>
+              <div class="mock-nav-item" data-tab="report"><span>Doctor Report</span></div>
+              <div class="mock-nav-item" data-tab="setup"><span>Easy Setup</span></div>
+            </div>
+            <div class="mock-privacy">100% Local &amp; Private</div>
+          </aside>
 
-          <div class="alert alert-amber">
-            <strong>Seeking Contributors &amp; Seizure Datasets:</strong> MyoVigil currently has
-            <strong>no real clinical nocturnal seizure datasets or seizure video clips</strong>; current detection uses
-            deterministic motion, 1.5–6.0 Hz FFT oscillation, offline PoseLandmarker velocity, and bedside-audio
-            heuristics calibrated on synthetic checks. Neuroscience students, clinicians, researchers, and ML engineers
-            are welcome to collaborate via
-            <a href="https://github.com/wickedd-soul/myovigil/issues">GitHub Issues</a>,
-            <a href="mailto:work.amrendrakumar@gmail.com">work.amrendrakumar@gmail.com</a>, or
-            <a href="https://discord.com/users/1354751811147403344">Discord (._lidocaine)</a>.
-          </div>
-        </section>
+          <div class="mock-stage">
+            <!-- Tonight Panel -->
+            <div class="tab-panel active" id="panel-tonight">
+              <div class="mock-head">
+                <h3>Tonight's Sleep Watch</h3>
+                <div class="status-pills">
+                  <span class="s-pill"><span class="s-dot"></span>Camera Ready</span>
+                  <span class="s-pill"><span class="s-dot"></span>Lighting OK</span>
+                  <span class="s-pill"><span class="s-dot"></span>Local Alarm Ready</span>
+                </div>
+              </div>
+              <div class="mock-grid">
+                <div class="mock-card">
+                  <div class="cam-sim">
+                    <svg viewBox="0 0 400 180" width="100%" height="100%" preserveAspectRatio="xMidYMid slice">
+                      <rect width="400" height="180" fill="#070e1e" />
+                      <circle cx="345" cy="36" r="46" fill="rgba(129,140,248,0.12)" />
+                      <rect x="315" y="16" width="54" height="68" fill="rgba(148,163,184,0.08)" stroke="rgba(148,163,184,0.22)" />
+                      <rect x="70" y="75" width="14" height="90" rx="3" fill="#18233c" />
+                      <rect x="82" y="122" width="235" height="44" rx="8" fill="#111a2e" />
+                      <rect x="90" y="110" width="55" height="18" rx="7" fill="#233152" />
+                      <path class="cam-bed-pulse" d="M132 122 C175 100, 255 104, 305 124 L312 162 L128 162 Z" fill="#213052" />
+                      <circle cx="118" cy="113" r="11" fill="#32446e" />
+                    </svg>
+                    <span class="cam-tag" style="top:8px;left:8px;">IR Bedside Cam (1080p · 30 fps)</span>
+                    <span class="cam-tag" style="top:8px;right:8px;color:#6ee7b7;">Framing Good</span>
+                    <span class="cam-tag" style="bottom:8px;left:8px;">30s pre-onset buffer ready</span>
+                  </div>
+                  <div class="mock-btn-watch">Start Night Watch · Auto-Dim in 30s</div>
+                </div>
+                <div class="mock-card">
+                  <div style="font-size:13px;font-weight:600;margin-bottom:6px;">Prescribed Dose &amp; Sleep Regimen</div>
+                  <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px;">Target: 8.0h sleep · Bedtime 11:00 PM</div>
+                  <div class="dose-row">
+                    <span><strong>Levetiracetam</strong> · 500 mg (8:00 AM)</span>
+                    <span class="tag-ok">Taken ✓</span>
+                  </div>
+                  <div class="dose-row">
+                    <span><strong>Levetiracetam</strong> · 500 mg (9:00 PM)</span>
+                    <span class="tag-ok">Taken ✓</span>
+                  </div>
+                  <div class="dose-row">
+                    <span><strong>Auto-Check</strong> · Last Night Sleep</span>
+                    <span style="color:#c7d2fe;font-weight:600;">7.5h · Not groggy</span>
+                  </div>
+                </div>
+              </div>
+            </div>
 
-        <section class="grid" aria-label="Core Features">
-          <div class="card">
-            <h2>100% Local &amp; Zero Cloud</h2>
-            <p>
-              All video frames, SQLite logs, pose inference, and saved MP4 clips stay strictly on your device with
-              one-click folder open and permanent recording purge controls.
-            </p>
-          </div>
-          <div class="card">
-            <h2>JME Jerks &amp; Sustained Events</h2>
-            <p>
-              Logs brief (&lt; 4 s) myoclonic jerks silently for morning review while arming cancelable local chimes
-              and optional Telegram SOS alerts for sustained movement.
-            </p>
-          </div>
-          <div class="card">
-            <h2>Dose &amp; Sleep Adherence</h2>
-            <p>
-              Home-screen prescribed medicine scheduler with background HH:MM reminders, morning check-ins, and
-              clean printable / JSON summaries for neurologist visits.
-            </p>
-          </div>
-          <div class="card">
-            <h2>30-Second Auto-Dim Mode</h2>
-            <p>
-              Dims the screen automatically after 30 s of inactivity during Night Watch, pauses UI preview decoding
-              overnight, and wakes instantly on click, key press, or SOS alert.
-            </p>
-          </div>
-        </section>
+            <!-- Review Panel -->
+            <div class="tab-panel" id="panel-review">
+              <div class="mock-head">
+                <h3>Morning Review</h3>
+                <div class="status-pills">
+                  <span class="s-pill">All (2)</span>
+                  <span class="s-pill">Sustained</span>
+                  <span class="s-pill">Brief Jerks</span>
+                  <span class="s-pill" style="border-color:rgba(251,113,133,0.4);color:#fda4af;">Purge Local Clips</span>
+                </div>
+              </div>
+              <div class="dose-row">
+                <div>
+                  <div><strong>Sustained Motor Movement + Audio Cue</strong> · 2:42 AM (34 s)</div>
+                  <div style="color:var(--muted);font-size:11px;margin-top:2px;">30s pre-onset H.264 clip saved locally · 3.1 Hz rhythmic peak</div>
+                </div>
+                <span class="tag-warn">Play MP4 · Needs Review</span>
+              </div>
+              <div class="dose-row">
+                <div>
+                  <div><strong>Brief Sudden Jerk (Silent Log)</strong> · 6:18 AM (2 s)</div>
+                  <div style="color:var(--muted);font-size:11px;margin-top:2px;">Logged silently without waking sleeper (JME morning awakening window)</div>
+                </div>
+                <span class="tag-ok">Logged Silently ✓</span>
+              </div>
+            </div>
 
-        <section>
-          <h2 class="sec-title">Safety, Known Limitations &amp; Code Signing Policy</h2>
-          <div class="policy-box">
+            <!-- Report Panel -->
+            <div class="tab-panel" id="panel-report">
+              <div class="mock-head">
+                <h3>Neurologist Summary Report</h3>
+                <div class="status-pills">
+                  <span class="s-pill">Last 30 Days</span>
+                  <span class="s-pill">Download JSON</span>
+                  <span class="s-pill" style="background:var(--indigo-strong);color:#fff;border:0;">Print / Save PDF</span>
+                </div>
+              </div>
+              <div class="mock-grid">
+                <div class="mock-card">
+                  <div style="font-size:11.5px;color:var(--muted);">Flagged Overnight Events</div>
+                  <div style="font-size:24px;font-weight:700;margin:4px 0;">2 Logged</div>
+                  <div style="font-size:12px;color:var(--text-soft);">1 sustained episode (34 s) · 1 brief morning jerk (2 s)</div>
+                </div>
+                <div class="mock-card">
+                  <div style="font-size:11.5px;color:var(--muted);">Prescribed Regimen Adherence</div>
+                  <div style="font-size:24px;font-weight:700;margin:4px 0;color:var(--emerald);">2 / 2 Doses</div>
+                  <div style="font-size:12px;color:var(--text-soft);">7.5h slept vs 8.0h target · Zero waveforms clutter</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Setup Panel -->
+            <div class="tab-panel" id="panel-setup">
+              <div class="mock-head">
+                <h3>Easy Hardware &amp; Privacy Setup</h3>
+                <span class="s-pill">DirectShow + WASAPI</span>
+              </div>
+              <div class="mock-grid">
+                <div class="mock-card">
+                  <div style="font-size:12px;font-weight:600;margin-bottom:6px;">Camera &amp; Microphone Selection</div>
+                  <div style="font-size:11.5px;color:var(--muted);">Camera: USB IR Bedside Cam (1080p Full HD · 30 fps)</div>
+                  <div style="font-size:11.5px;color:var(--muted);margin-top:4px;">Mic: Bedside Condenser (48 kHz · Stereo)</div>
+                  <div class="meter-track"><div class="meter-fill"></div></div>
+                  <div style="font-size:11px;color:var(--indigo);">dBFS Amplifier: 55% (+7.3 dB)</div>
+                </div>
+                <div class="mock-card">
+                  <div style="font-size:12px;font-weight:600;margin-bottom:6px;">Caregiver SOS &amp; Storage Purge</div>
+                  <div style="font-size:11.5px;color:var(--muted);">15 s cancelable alarm window + optional Telegram Bot clip alert.</div>
+                  <div style="font-size:11px;color:#fde68a;margin-top:8px;">
+                    <strong>Caregiver Notice:</strong> No alert fires if PC sleeps or camera disconnects.
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Features -->
+      <section id="features" class="block">
+        <div class="sec-head">
+          <h2>Built for Patients, Caregivers &amp; Neurologists</h2>
+          <p>Lightweight, zero-cloud desktop software designed so non-technical families can run it on day one.</p>
+        </div>
+
+        <div class="features-grid">
+          <article class="f-card">
+            <div class="f-icon" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <h3>Zero-Cloud Privacy by Design</h3>
+            <p>All video frames, MediaPipe pose landmarks, SQLite logs, and H.264 event clips remain strictly on your local computer with one-click permanent clip purge.</p>
+          </article>
+
+          <article class="f-card">
+            <div class="f-icon" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            </div>
+            <h3>Two-Tier JME &amp; Convulsion Logic</h3>
+            <p>Silently logs brief (&lt; 4 s) myoclonic jerks for morning review while escalating sustained (&ge; 10 s, 1.5–6.0 Hz rhythmic or audio-boosted) movement to a cancelable countdown.</p>
+          </article>
+
+          <article class="f-card">
+            <div class="f-icon" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+            </div>
+            <h3>30s Pre-Onset H.264 Ring Buffer</h3>
+            <p>Keeps 30 seconds of compressed pre-event video in RAM (~20–40 MB) so every flagged episode saves an annotated `.mp4` showing what happened before onset.</p>
+          </article>
+
+          <article class="f-card">
+            <div class="f-icon" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+            </div>
+            <h3>WASAPI dBFS Mic &amp; IR Camera Support</h3>
+            <p>Works with laptop webcams, USB IR cameras, RTSP streams, or tethered phones, paired with a calibrated logarithmic dBFS microphone amplifier (-18 to +28 dB).</p>
+          </article>
+
+          <article class="f-card">
+            <div class="f-icon" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            </div>
+            <h3>Medication &amp; Sleep Adherence</h3>
+            <p>Includes a home-screen dose scheduler with background HH:MM reminders, morning check-ins, muted alarm toggles, and clean PDF/JSON Doctor Reports.</p>
+          </article>
+
+          <article class="f-card">
+            <div class="f-icon" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            </div>
+            <h3>30-Second Bedside Auto-Dim</h3>
+            <p>Automatically dims the screen after 30 s of inactivity while keeping a 15 s bedroom clock, pausing UI preview decoding, and waking instantly on SOS alerts.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- How It Works -->
+      <section id="how-it-works" class="block">
+        <div class="sec-head">
+          <h2>How MyoVigil Works</h2>
+          <p>Runs inside a lightweight native Edge WebView2 window—zero terminal setup or Electron memory bloat.</p>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-card">
+            <span class="step-num">Step 01 · Setup</span>
+            <h3>Connect Any Bedside Camera &amp; Mic</h3>
+            <p>Pick your webcam, USB IR camera, or RTSP stream and test your microphone meter in Easy Setup. Configure your prescribed sleep target and daily medicine times.</p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">Step 02 · Overnight</span>
+            <h3>Local Pose, Motion &amp; Audio Fusion</h3>
+            <p>Every frame runs locally through optical motion diffing, offline MediaPipe PoseLandmarker, 1.5–6.0 Hz FFT checks, and dBFS audio scoring—dimming the display after 30 s.</p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">Step 03 · Morning</span>
+            <h3>Review Clips &amp; Export to Your Doctor</h3>
+            <p>Confirm or dismiss flagged clips over breakfast, add brief notes, print a clean Neurologist Summary Sheet, or purge saved recordings in one click.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Safety & Contribute -->
+      <section id="safety" class="block">
+        <div class="split">
+          <div class="panel-box">
+            <h3>Safety, Fail-Open Limits &amp; Code Signing Policy</h3>
             <ul>
               <li>
                 <strong>Medical Disclaimer:</strong> MyoVigil is an experimental sleep-movement logging and adherence aid
-                under GNU AGPLv3. <strong>It is NOT a certified medical device</strong>, has no CDSCO or FDA clearance,
-                does not measure EEG brain electrical activity, and cannot detect non-motor seizures without visible
-                movement or sound.
+                under GNU AGPLv3. <strong>It is NOT a certified medical device</strong>, has no CDSCO/FDA clearance,
+                does not read EEG spikes, and cannot detect non-motor seizures without visible movement or sound.
               </li>
               <li>
                 <strong>Known Fail-Open Limitation:</strong> Because MyoVigil runs locally with no cloud heartbeat,
                 <strong>it gives no alert if the camera, PC, or app stops working</strong>. Caregivers must never treat
-                silence as proof monitoring is active—keep your laptop plugged into AC power with OS sleep disabled.
+                silence as proof monitoring is running—keep your laptop plugged in with OS sleep disabled.
               </li>
               <li>
                 <strong>Privacy Policy:</strong> This program will not transfer any information to other networked
-                systems unless specifically requested by the user or the person installing or operating it. Outbound
-                network calls occur only if you explicitly configure and enable optional Telegram alerts.
+                systems unless specifically requested by the user or the person installing or operating it.
               </li>
               <li>
-                <strong>Code Signing Policy:</strong> Windows release builds run on GitHub-hosted runners. Free code
-                signing provided by <a href="https://signpath.io/">SignPath.io</a>, certificate by
+                <strong>Code Signing Policy:</strong> Windows builds run on GitHub-hosted runners. Free code signing
+                provided by <a href="https://signpath.io/">SignPath.io</a>, certificate by
                 <a href="https://signpath.org/">SignPath Foundation</a> (enrollment in progress). Author, Reviewer &amp;
                 Approver: <strong>Amrendra Kumar</strong> (<a href="https://github.com/wickedd-soul">@wickedd-soul</a>).
               </li>
             </ul>
           </div>
-        </section>
-      </main>
+
+          <div class="panel-box" id="contribute">
+            <h3>Help Train &amp; Validate MyoVigil</h3>
+            <p style="margin:0 0 12px;font-size:13.5px;color:var(--text-soft);">
+              We built the full offline desktop platform first so researchers and medical students have working software
+              to test against. Right now, our biggest need is <strong>data &amp; clinical feedback</strong>:
+            </p>
+            <ul>
+              <li>Publicly licensed or IRB-approved nocturnal convulsion / myoclonic jerk clips</li>
+              <li>Normal-sleep negative control footage (rolling over, stretching, hypnic jerks)</li>
+              <li>Neurologist &amp; medical-student feedback on Doctor Report usability and JME timing</li>
+              <li>Python / ML contributors to build offline evaluation and train calibrated models</li>
+            </ul>
+
+            <div class="contact-pills">
+              <a class="c-pill" href="https://github.com/wickedd-soul/myovigil/issues">Open a GitHub Issue</a>
+              <a class="c-pill" href="mailto:work.amrendrakumar@gmail.com">work.amrendrakumar@gmail.com</a>
+              <a class="c-pill" href="https://discord.com/users/1354751811147403344">Discord: ._lidocaine</a>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <footer>
         <span>Copyright &copy; 2026 Amrendra Kumar (@wickedd-soul) · Licensed under GNU AGPLv3</span>
         <span>
           <a href="https://github.com/wickedd-soul/myovigil/blob/main/LICENSE">License</a> ·
-          <a href="https://github.com/wickedd-soul/myovigil/blob/main/README.md">Documentation</a>
+          <a href="https://github.com/wickedd-soul/myovigil/blob/main/README.md">README</a> ·
+          <a href="https://github.com/wickedd-soul/myovigil/releases">Releases</a>
         </span>
       </footer>
-    </div>
+    </main>
+
+    <script>
+      (function () {
+        var tabButtons = document.querySelectorAll('[data-tab]');
+        var panels = document.querySelectorAll('.tab-panel');
+        function activateTab(id) {
+          tabButtons.forEach(function (btn) {
+            btn.classList.toggle('active', btn.getAttribute('data-tab') === id);
+          });
+          panels.forEach(function (panel) {
+            panel.classList.toggle('active', panel.id === 'panel-' + id);
+          });
+        }
+        tabButtons.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            activateTab(btn.getAttribute('data-tab'));
+          });
+        });
+
+        var copyBtn = document.getElementById('copyShaBtn');
+        var shaEl = document.getElementById('shaValue');
+        if (copyBtn && shaEl) {
+          copyBtn.addEventListener('click', function () {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(shaEl.textContent.trim()).then(function () {
+                copyBtn.textContent = 'Copied ✓';
+                setTimeout(function () { copyBtn.textContent = 'Copy'; }, 2000);
+              });
+            }
+          });
+        }
+      })();
+    </script>
   </body>
 </html>
