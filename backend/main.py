@@ -9,6 +9,7 @@ Copyright (c) 2026 Amrendra Kumar (wickedd-soul).
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import hmac
 import os
 import re
@@ -21,7 +22,17 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import (
+    APIRouter,
+    Depends,
+    FastAPI,
+    HTTPException,
+    Request,
+    WebSocket,
+    WebSocketDisconnect,
+    WebSocketException,
+    status,
+)
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, field_validator
@@ -33,7 +44,7 @@ from .database import Database
 from .notifier import Notifier
 from .vision_engine import VisionEngine
 
-TRUSTED_HOSTS = ["127.0.0.1", "localhost", "[::1]", "testserver"]
+TRUSTED_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
 TRUSTED_LOCAL_HOSTNAMES = {"127.0.0.1", "localhost", "::1"}
 WS_TICKET_TTL_SEC = 30.0
 WS_MAX_PENDING_TICKETS = 32
@@ -43,6 +54,8 @@ def _is_trusted_origin(origin: str | None, host_header: str | None = None) -> bo
     """Verify Origin is a loopback HTTP(S) origin matching the target host and port."""
     if origin is None:
         return True
+    if not host_header:
+        return False
     try:
         parsed = urllib.parse.urlparse(origin.strip())
     except Exception:
@@ -52,15 +65,7 @@ def _is_trusted_origin(origin: str | None, host_header: str | None = None) -> bo
     hostname = (parsed.hostname or "").lower()
     if hostname not in TRUSTED_LOCAL_HOSTNAMES:
         return False
-    if host_header:
-        expected_netloc = host_header.strip().lower()
-        actual_netloc = parsed.netloc.lower()
-        if actual_netloc != expected_netloc:
-            # Allow Vite dev origin only when explicitly opted in for local frontend development
-            dev_origins = {"127.0.0.1:5173", "localhost:5173"}
-            if not (os.environ.get("MYOVIGIL_DEV_CORS") == "1" and actual_netloc in dev_origins):
-                return False
-    return True
+    return parsed.netloc.lower() == host_header.strip().lower()
 
 
 def _is_cross_site_fetch(headers: Any) -> bool:
@@ -219,6 +224,19 @@ def create_app(
         if not _is_valid_token(_extract_bearer_token(request.headers)):
             raise HTTPException(status_code=401, detail="Unauthorized")
 
+    async def require_ws_auth(websocket: WebSocket) -> None:
+        origin = websocket.headers.get("origin")
+        host_header = websocket.headers.get("host")
+        if _is_cross_site_fetch(websocket.headers) or not _is_trusted_origin(origin, host_header):
+            raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION)
+        if websocket.headers.get("sec-fetch-mode") and not origin:
+            raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION)
+
+        bearer = _extract_bearer_token(websocket.headers)
+        ticket = websocket.query_params.get("ticket")
+        if not (_is_valid_token(bearer) or _consume_ws_ticket(ticket)):
+            raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION)
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         ws_manager.loop = asyncio.get_running_loop()
@@ -241,7 +259,11 @@ def create_app(
     @app.middleware("http")
     async def security_gate(request: Request, call_next):
         path = request.url.path
-        protected_path = path.startswith("/api/") or path == "/video_feed"
+        protected_path = (
+            path.startswith("/api/")
+            or path == "/video_feed"
+            or request.method not in ("GET", "HEAD")
+        )
         if not protected_path:
             return await call_next(request)
 
@@ -260,23 +282,25 @@ def create_app(
 
         return await call_next(request)
 
-    if os.environ.get("MYOVIGIL_DEV_CORS") == "1":
-        from fastapi.middleware.cors import CORSMiddleware
-
-        app.add_middleware(
-            CORSMiddleware,
-            allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
-            allow_credentials=False,
-            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-            allow_headers=["Authorization", "Content-Type"],
-        )
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=TRUSTED_HOSTS)
+    allowed_hosts = list(TRUSTED_HOSTS)
+    if "PYTEST_CURRENT_TEST" in os.environ:
+        allowed_hosts.append("testserver")
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 
     api_router = APIRouter(prefix="/api", dependencies=[Depends(require_api_auth)])
 
     @app.get("/api/health")
     def health() -> dict[str, Any]:
         return {"ok": True, "version": APP_VERSION, "mode": "Python Engine Connected"}
+
+    @api_router.get("/auth/verify")
+    def verify_server_identity(nonce: str = "") -> dict[str, str]:
+        proof = hmac.new(
+            resolved_token.encode("utf-8"),
+            nonce.encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        return {"proof": proof}
 
     @api_router.post("/auth/ws-ticket")
     def create_ws_ticket() -> dict[str, str]:
@@ -530,21 +554,10 @@ def create_app(
         return StreamingResponse(generate(), media_type="multipart/x-mixed-replace; boundary=frame")
 
     @app.websocket("/ws/alerts")
-    async def ws_alerts(websocket: WebSocket) -> None:
-        origin = websocket.headers.get("origin")
-        host_header = websocket.headers.get("host")
-        if _is_cross_site_fetch(websocket.headers) or (
-            origin is not None and not _is_trusted_origin(origin, host_header)
-        ):
-            await websocket.close(code=1008)
-            return
-
-        bearer = _extract_bearer_token(websocket.headers)
-        ticket = websocket.query_params.get("ticket")
-        if not (_is_valid_token(bearer) or _consume_ws_ticket(ticket)):
-            await websocket.close(code=1008)
-            return
-
+    async def ws_alerts(
+        websocket: WebSocket,
+        _: None = Depends(require_ws_auth),
+    ) -> None:
         await ws_manager.connect(websocket)
         try:
             while True:

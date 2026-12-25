@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from datetime import datetime
+import hashlib
+import hmac
 from pathlib import Path
 
 import pytest
@@ -298,6 +300,30 @@ def test_websocket_requires_trusted_origin_and_token(tmp_path: Path) -> None:
                 headers={"Host": "127.0.0.1:8000", "Origin": "http://127.0.0.1:8000"},
             ):
                 pass
+
+
+def test_auth_verify_challenge_and_desktop_socket_hold(tmp_path: Path) -> None:
+    import desktop
+
+    app = create_app(db_path=tmp_path / "test_verify.db", start_engine=False)
+    with TestClient(app) as client:
+        assert client.get("/api/auth/verify?nonce=abc").status_code == 401
+        resp = client.get("/api/auth/verify?nonce=abc", headers=_auth_headers(app))
+        assert resp.status_code == 200
+        expected = hmac.new(
+            app.state.api_token.encode("utf-8"),
+            b"abc",
+            hashlib.sha256,
+        ).hexdigest()
+        assert resp.json()["proof"] == expected
+
+    # bind_loopback_socket must return an already-bound listening socket (no TOCTOU window)
+    sock, port = desktop.bind_loopback_socket()
+    try:
+        assert port > 0
+        assert sock.fileno() != -1
+    finally:
+        sock.close()
 
 
 def test_settings_validation_rejects_invalid_types_and_preserves_db(tmp_path: Path) -> None:

@@ -78,15 +78,15 @@ MyoVigil runs **100% locally on the user's laptop or desktop** (Windows and macO
 ### 2026-12-26
 
 #### Back-end
-- **Cookie-Free Loopback Auth, Exact-Port Origin & Router Guard Hardening (`backend/main.py`, `desktop.py`) — resolves CWE-306, CWE-346, CWE-352, CWE-522, CWE-942:**
-  - Generated a per-launch 256-bit `api_token` (`secrets.token_urlsafe(32)`) verified via `hmac.compare_digest`: `desktop.py` injects it automatically into the native WebView URL fragment (`/#token=...`), while headless `uvicorn` prints the authenticated local URL at startup.
-  - Moved all protected endpoints onto an explicit `APIRouter(dependencies=[Depends(require_api_auth)])` (plus `Depends(require_api_auth)` on `/video_feed`), requiring `Authorization: Bearer <token>` on every API, clip, and MJPEG stream route and removing all session cookies so tokens cannot leak across localhost ports (`CWE-522`).
+- **Cookie-Free Loopback Auth, Exact-Port Origin, Router Guards & Desktop Socket Hardening (`backend/main.py`, `desktop.py`) — resolves CWE-306, CWE-346, CWE-352, CWE-367, CWE-522, CWE-942:**
+  - Generated a per-launch 256-bit `api_token` (`secrets.token_urlsafe(32)`) verified via `hmac.compare_digest`: `desktop.py` holds an exclusive bound loopback socket (`SO_EXCLUSIVEADDRUSE` on Windows passed directly to `uvicorn.Server.run(sockets=[sock])`, eliminating port TOCTOU races), waits on `server.started` plus an authenticated HMAC challenge (`GET /api/auth/verify`), and opens the native WebView at `/#token=...`. Headless `uvicorn` prints the authenticated local URL at startup.
+  - Moved all protected HTTP routes onto `APIRouter(dependencies=[Depends(require_api_auth)])` (with `Depends(require_api_auth)` on `/video_feed` and `Depends(require_ws_auth)` raising `WebSocketException` on `/ws/alerts`), requiring `Authorization: Bearer <token>` on every API, clip, and MJPEG stream route and removing all session cookies.
   - Added single-use short-lived WebSocket tickets (`POST /api/auth/ws-ticket`, 30 s TTL, consumed on connect) so `/ws/alerts` never relies on cookies or static URL tokens.
-  - Added `TrustedHostMiddleware` (`127.0.0.1`, `localhost`, `[::1]`, `testserver`), strict `Origin` scheme + host + exact port matching (`actual_netloc == expected_netloc`), `Sec-Fetch-Site: cross-site` blocking, and removed production `CORSMiddleware` (gated strictly to `MYOVIGIL_DEV_CORS=1` without credentials).
+  - Added `TrustedHostMiddleware` (`127.0.0.1`, `localhost`, `[::1]`; `"testserver"` only under pytest), strict `Origin` scheme + host + exact port matching (`actual_netloc == expected_netloc`), `Sec-Fetch-Site: cross-site` blocking, and removed `CORSMiddleware` completely.
 - **Typed Settings Validation (`backend/main.py`, `backend/vision_engine.py`) — resolves CWE-20:** Replaced the untyped `dict[str, Any]` settings patch handler with strict Pydantic `SettingsPatchBody` (`ConfigDict(extra="forbid")`, `StrictStr` / `StrictInt` / `StrictBool`, `cameraSource` regex, numeric bounds) on `PUT /api/settings` and `POST /api/camera/test`, plus `_as_clean_str()` coercion in `build_capture_source`.
 - **Honest Purge Error Reporting (`backend/main.py`, `backend/database.py`) — resolves CWE-755:** Replaced silent `except Exception: pass` during recording deletion with tracked `failedFiles` reporting and selective `Database.clear_clip_references(filenames)` so locked or concurrently written recordings retain their SQLite event links and `ok` returns `false` if files remain on disk.
 - **POSIX Owner-Only Storage Permissions (`backend/config.py`, `backend/database.py`, `backend/ring_buffer.py`) — resolves CWE-732:** Added `harden_path_permissions()` (`0o700` on `data/`, `recordings/`, `logs/`, and `0o600` on `myovigil.db` and exported `.mp4` clips on POSIX systems).
-- **Security Test Coverage (`backend/tests/test_api.py`):** Added unit and integration tests for Bearer/CSRF enforcement, cookie rejection, DNS-rebinding `Host` headers, cross-port loopback origin checks, single-use WS tickets, strict settings schema rejection, partial purge lock preservation, and POSIX permission hardening (`19 passed`).
+- **Security Test Coverage (`backend/tests/test_api.py`):** Added unit and integration tests for Bearer/CSRF enforcement, cookie rejection, DNS-rebinding `Host` headers, cross-port loopback origin checks, single-use WS tickets, `/api/auth/verify` HMAC challenge, exclusive `desktop.py` socket holding, strict settings schema rejection, partial purge lock preservation, and POSIX permission hardening (`20 passed`).
 
 #### Front-end
 - **Memory-Only Session Auth, Streaming Media & Zero `localStorage` Persistence (`frontend/src/lib/api.js`, `frontend/src/lib/stores.js`, `frontend/src/App.svelte`, `frontend/src/lib/components/BedroomPreview.svelte`, `frontend/src/lib/components/ClipPlaybackModal.svelte`) — resolves CWE-922:**
@@ -228,7 +228,7 @@ myovigil/
 │   ├── requirements.txt             # Python dependencies
 │   └── tests/
 │       ├── test_detector.py         # 7 unit tests for seizure/jerk detection, pose model, audio boost, IR dark, MP4 export
-│       └── test_api.py              # 12 integration tests for API auth, CSRF/origin/host guards, validation, purge, DirectShow, WASAPI dB
+│       └── test_api.py              # 13 integration tests for API auth, HMAC verify, socket lock, CSRF/origin/host guards, validation, purge, DirectShow, WASAPI dB
 ├── packaging/
 │   ├── build_windows.ps1            # One-command build pipeline (UI -> pytest -> PyInstaller -> Inno Setup)
 │   ├── installer.iss                # Inno Setup 6 script producing MyoVigil-Setup-0.2.0-alpha.exe
@@ -267,6 +267,7 @@ myovigil/
 | Endpoint / Channel | Method | Purpose |
 | --- | --- | --- |
 | `/api/health` | `GET` | Engine heartbeat and version check (public loopback healthcheck) |
+| `/api/auth/verify` | `GET` | Authenticated HMAC server-identity challenge for `desktop.py` startup verification |
 | `/api/auth/ws-ticket` | `POST` | Issues a single-use short-lived WebSocket ticket after Bearer verification |
 | `/api/bootstrap` | `GET` | Initial dashboard state (`status`, `events`, `regimen`, `checkin`, `settings`, `recordings`) |
 | `/api/devices/cameras?refresh=bool` | `GET` | Probed local cameras with `(Quality · FPS)` labels + RTSP/demo entries |
