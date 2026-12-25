@@ -105,6 +105,7 @@ appState.subscribe((val) => {
 
 export const backendStatus = writable({
   connected: false,
+  authRequired: false,
   mode: 'Local Preview Mode'
 });
 

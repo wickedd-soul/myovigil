@@ -14,13 +14,16 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from .config import harden_path_permissions
+
 
 class RollingVideoBuffer:
     """Maintains a rolling pre-event ring buffer and exports H.264 MP4 clips with burned-in timestamps."""
 
     def __init__(self, recordings_dir: Path, pre_seconds: int = 30, fps: int = 15) -> None:
         self.recordings_dir = recordings_dir
-        self.recordings_dir.mkdir(parents=True, exist_ok=True)
+        self.recordings_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        harden_path_permissions(self.recordings_dir, is_dir=True)
         self.pre_seconds = pre_seconds
         self.fps = fps
         self._lock = threading.Lock()
@@ -105,6 +108,7 @@ class RollingVideoBuffer:
                 writer.close()
 
             if out_path.exists() and out_path.stat().st_size > 0:
+                harden_path_permissions(out_path, is_dir=False)
                 return out_path
         except Exception:
             pass
@@ -124,4 +128,7 @@ class RollingVideoBuffer:
         finally:
             cv_writer.release()
 
-        return out_path if out_path.exists() else None
+        if out_path.exists():
+            harden_path_permissions(out_path, is_dir=False)
+            return out_path
+        return None

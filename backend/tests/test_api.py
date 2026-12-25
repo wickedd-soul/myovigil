@@ -5,19 +5,27 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
+import backend.config as config_mod
+import backend.main as main_mod
 from backend.audio_monitor import compute_amplified_level
 from backend.config import RECORDINGS_DIR
 from backend.database import Database
 from backend.main import create_app
 from backend.notifier import Notifier
-from backend.vision_engine import VisionEngine, parse_dshow_video_devices
+from backend.vision_engine import VisionEngine, build_capture_source, parse_dshow_video_devices
+
+
+def _auth_headers(app) -> dict[str, str]:
+    return {"Authorization": f"Bearer {app.state.api_token}"}
 
 
 def test_health_bootstrap_and_regimen_crud(tmp_path: Path) -> None:
     app = create_app(db_path=tmp_path / "test.db", start_engine=False)
-    with TestClient(app) as client:
+    with TestClient(app, headers=_auth_headers(app)) as client:
         h = client.get("/api/health")
         assert h.status_code == 200
         assert h.json()["ok"] is True
@@ -48,7 +56,7 @@ def test_health_bootstrap_and_regimen_crud(tmp_path: Path) -> None:
 
 def test_simulate_event_sos_cancel_clip_and_purge(tmp_path: Path) -> None:
     app = create_app(db_path=tmp_path / "test_sim.db", start_engine=False)
-    with TestClient(app) as client:
+    with TestClient(app, headers=_auth_headers(app)) as client:
         sim = client.post("/api/monitor/simulate", json={"kind": "sustained"})
         assert sim.status_code == 200
         ev = sim.json()["event"]
@@ -84,7 +92,7 @@ def test_simulate_event_sos_cancel_clip_and_purge(tmp_path: Path) -> None:
 
 def test_device_endpoints_and_dose_scheduler(tmp_path: Path) -> None:
     app = create_app(db_path=tmp_path / "test_dev.db", start_engine=False)
-    with TestClient(app) as client:
+    with TestClient(app, headers=_auth_headers(app)) as client:
         cams = client.get("/api/devices/cameras")
         assert cams.status_code == 200
         cam_ids = [c["id"] for c in cams.json()]
@@ -144,7 +152,7 @@ def test_mic_intensity_amplifier_scales_smoothly_in_db() -> None:
 
 def test_local_alarm_toggle_persists(tmp_path: Path) -> None:
     app = create_app(db_path=tmp_path / "test_alarm.db", start_engine=False)
-    with TestClient(app) as client:
+    with TestClient(app, headers=_auth_headers(app)) as client:
         s0 = client.get("/api/settings").json()
         assert s0["localAlarmEnabled"] is True
         s1 = client.put("/api/settings", json={"localAlarmEnabled": False}).json()
@@ -179,3 +187,147 @@ def test_spa_blocks_path_traversal(tmp_path: Path) -> None:
             resp = client.get(raw_path)
             assert resp.status_code == 404
             assert "TOP_SECRET_CREDENTIAL" not in resp.text
+
+
+def test_api_requires_auth_rejects_untrusted_host_origin_and_csrf(tmp_path: Path) -> None:
+    app = create_app(db_path=tmp_path / "test_sec.db", start_engine=False)
+    with TestClient(app) as unauth_client:
+        assert unauth_client.get("/api/health").status_code == 200
+        assert unauth_client.get("/api/bootstrap").status_code == 401
+        assert unauth_client.get("/api/settings").status_code == 401
+        assert unauth_client.post("/api/monitor/stop").status_code == 401
+        assert unauth_client.post("/api/sos/cancel").status_code == 401
+        assert unauth_client.post("/api/recordings/purge").status_code == 401
+
+        # Establishing a SameSite=Strict media cookie requires the Bearer token
+        assert unauth_client.post("/api/auth/session").status_code == 401
+        sess = unauth_client.post("/api/auth/session", headers=_auth_headers(app))
+        assert sess.status_code == 200
+        assert "myovigil_session" in unauth_client.cookies
+
+        # State-changing POSTs still fail with cookie only (blocks CSRF form/no-CORS posts)
+        assert unauth_client.post("/api/monitor/stop").status_code == 401
+        assert unauth_client.post("/api/sos/cancel").status_code == 401
+        assert unauth_client.post("/api/recordings/purge").status_code == 401
+
+        # DNS-rebinding Host headers must be rejected
+        rebind = unauth_client.get(
+            "/api/bootstrap",
+            headers={**_auth_headers(app), "Host": "evil.com:8000"},
+        )
+        assert rebind.status_code == 400
+
+        # Cross-site / untrusted Origin headers must be rejected even with Bearer token
+        bad_origin = unauth_client.post(
+            "/api/monitor/stop",
+            headers={**_auth_headers(app), "Origin": "https://evil.com"},
+        )
+        assert bad_origin.status_code == 403
+
+        cross_site = unauth_client.post(
+            "/api/sos/cancel",
+            headers={**_auth_headers(app), "Sec-Fetch-Site": "cross-site"},
+        )
+        assert cross_site.status_code == 403
+
+
+def test_websocket_requires_trusted_origin_and_token(tmp_path: Path) -> None:
+    app = create_app(db_path=tmp_path / "test_ws.db", start_engine=False)
+    with TestClient(app) as client:
+        with pytest.raises(WebSocketDisconnect):
+            with client.websocket_connect("/ws/alerts"):
+                pass
+
+        with pytest.raises(WebSocketDisconnect):
+            with client.websocket_connect(
+                f"/ws/alerts?token={app.state.api_token}",
+                headers={"Origin": "https://evil.com"},
+            ):
+                pass
+
+        with client.websocket_connect(
+            f"/ws/alerts?token={app.state.api_token}",
+            headers={"Origin": "http://127.0.0.1:8000"},
+        ):
+            pass
+
+
+def test_settings_validation_rejects_invalid_types_and_preserves_db(tmp_path: Path) -> None:
+    app = create_app(db_path=tmp_path / "test_val.db", start_engine=False)
+    with TestClient(app, headers=_auth_headers(app)) as client:
+        bad_type = client.put(
+            "/api/settings",
+            json={"cameraSource": "network", "networkStreamUrl": 123},
+        )
+        assert bad_type.status_code == 422
+
+        bad_key = client.put("/api/settings", json={"unexpectedKey": "x"})
+        assert bad_key.status_code == 422
+
+        saved = client.get("/api/settings").json()
+        assert saved["cameraSource"] == "demo"
+        assert saved["networkStreamUrl"] == ""
+
+    # Even if corrupted settings existed outside the API, build_capture_source must not crash
+    assert build_capture_source({"cameraSource": "network", "networkStreamUrl": 123}) == "123"
+
+
+def test_purge_reports_failed_deletions_without_dropping_event_links(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    isolated_recordings = tmp_path / "recordings"
+    monkeypatch.setattr(main_mod, "RECORDINGS_DIR", isolated_recordings)
+    monkeypatch.setattr("backend.vision_engine.RECORDINGS_DIR", isolated_recordings)
+
+    app = create_app(db_path=tmp_path / "test_purge_fail.db", start_engine=False)
+    with TestClient(app, headers=_auth_headers(app)) as client:
+        sim = client.post("/api/monitor/simulate", json={"kind": "sustained"})
+        assert sim.status_code == 200
+        ev = sim.json()["event"]
+        clip_name = ev["clipFilename"]
+        assert clip_name
+
+        target_file = isolated_recordings / clip_name
+        if not target_file.exists():
+            isolated_recordings.mkdir(parents=True, exist_ok=True)
+            target_file.write_bytes(b"locked-video")
+
+        orig_unlink = Path.unlink
+
+        def fail_for_locked(self: Path, missing_ok: bool = False) -> None:
+            if self.name == clip_name:
+                raise PermissionError("Simulated file lock")
+            return orig_unlink(self, missing_ok=missing_ok)
+
+        monkeypatch.setattr(Path, "unlink", fail_for_locked)
+
+        purged = client.post("/api/recordings/purge")
+        assert purged.status_code == 200
+        body = purged.json()
+        assert body["ok"] is False
+        assert len(body["failedFiles"]) == 1
+        assert body["failedFiles"][0]["name"] == clip_name
+        assert body["recordings"]["fileCount"] >= 1
+
+        events_after = client.get("/api/events").json()
+        matching = [item for item in events_after if item["id"] == ev["id"]]
+        assert matching and matching[0]["clipFilename"] == clip_name
+
+
+def test_harden_path_permissions_applies_owner_only_modes_on_posix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[tuple[str, int]] = []
+    secret_dir = tmp_path / "secret_dir"
+    secret_dir.mkdir()
+    secret_file = secret_dir / "myovigil.db"
+    secret_file.write_text("db", encoding="utf-8")
+
+    monkeypatch.setattr(config_mod.os, "name", "posix")
+    monkeypatch.setattr(config_mod.os, "chmod", lambda p, mode: calls.append((str(p), mode)))
+
+    config_mod.harden_path_permissions(secret_dir, is_dir=True)
+    config_mod.harden_path_permissions(secret_file, is_dir=False)
+
+    assert (str(secret_dir), 0o700) in calls
+    assert (str(secret_file), 0o600) in calls

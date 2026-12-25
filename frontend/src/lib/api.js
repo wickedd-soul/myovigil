@@ -1,9 +1,62 @@
 import { backendStatus } from './stores.js';
 
+const TOKEN_STORAGE_KEY = 'myovigil_api_token';
+let memoryApiToken = '';
+
+function readApiToken() {
+  if (typeof window !== 'undefined') {
+    const hash = window.location.hash || '';
+    if (hash.includes('token=')) {
+      const params = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
+      const fromHash = params.get('token');
+      if (fromHash) {
+        memoryApiToken = fromHash.trim();
+        try {
+          sessionStorage.setItem(TOKEN_STORAGE_KEY, memoryApiToken);
+        } catch {
+          // Ignore storage unavailability
+        }
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        return memoryApiToken;
+      }
+    }
+    if (!memoryApiToken) {
+      try {
+        memoryApiToken = sessionStorage.getItem(TOKEN_STORAGE_KEY) || '';
+      } catch {
+        // Ignore storage unavailability
+      }
+    }
+  }
+  return memoryApiToken;
+}
+
+export function setApiToken(token) {
+  memoryApiToken = String(token || '').trim();
+  if (typeof window !== 'undefined') {
+    try {
+      if (memoryApiToken) {
+        sessionStorage.setItem(TOKEN_STORAGE_KEY, memoryApiToken);
+      } else {
+        sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage unavailability
+    }
+  }
+}
+
 async function apiJson(url, options = {}) {
+  const token = readApiToken();
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(options.headers || {})
+  };
   const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-    ...options
+    credentials: 'same-origin',
+    ...options,
+    headers
   });
   if (!res.ok) {
     throw new Error(`HTTP ${res.status}`);
@@ -12,19 +65,37 @@ async function apiJson(url, options = {}) {
 }
 
 export async function fetchBootstrap() {
+  const token = readApiToken();
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 1500);
-    const res = await fetch('/api/bootstrap', { signal: controller.signal });
+    const healthRes = await fetch('/api/health', { signal: controller.signal });
     clearTimeout(timer);
-    if (res.ok) {
-      backendStatus.set({ connected: true, mode: 'Python Engine Connected' });
-      return await res.json();
+    if (healthRes.ok) {
+      if (token) {
+        await fetch('/api/auth/session', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { Authorization: `Bearer ${token}` }
+        });
+      }
+      const res = await fetch('/api/bootstrap', {
+        credentials: 'same-origin',
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      if (res.ok) {
+        backendStatus.set({ connected: true, authRequired: false, mode: 'Python Engine Connected' });
+        return await res.json();
+      }
+      if (res.status === 401) {
+        backendStatus.set({ connected: false, authRequired: true, mode: 'Session Token Required' });
+        return null;
+      }
     }
   } catch {
     // Standalone frontend preview mode
   }
-  backendStatus.set({ connected: false, mode: 'Local Preview Mode' });
+  backendStatus.set({ connected: false, authRequired: false, mode: 'Local Preview Mode' });
   return null;
 }
 

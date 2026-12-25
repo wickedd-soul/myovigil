@@ -15,7 +15,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Iterator
 
-from .config import ALGORITHM_VERSION, DB_PATH, ensure_runtime_dirs
+from .config import ALGORITHM_VERSION, DB_PATH, ensure_runtime_dirs, harden_path_permissions
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "cameraSource": "demo",  # "demo" | "cam:0" | "cam:1" | ... | "network"
@@ -56,9 +56,11 @@ class Database:
     def __init__(self, db_path: Path | None = None) -> None:
         ensure_runtime_dirs()
         self.db_path = db_path or DB_PATH
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.db_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        harden_path_permissions(self.db_path.parent, is_dir=True)
         self._lock = threading.Lock()
         self._init_schema()
+        harden_path_permissions(self.db_path, is_dir=False)
         self._seed_defaults()
 
     @contextmanager
@@ -376,7 +378,17 @@ class Database:
             )
         return self.get_event(event_id)
 
-    def clear_clip_references(self) -> None:
+    def clear_clip_references(self, filenames: list[str] | None = None) -> None:
         """Clear saved clip filenames after user purges recordings for privacy."""
         with self._session() as conn:
-            conn.execute("UPDATE events SET clip_filename = ''")
+            if filenames is None:
+                conn.execute("UPDATE events SET clip_filename = ''")
+                return
+            cleaned = [name for name in filenames if name]
+            if not cleaned:
+                return
+            placeholders = ", ".join("?" for _ in cleaned)
+            conn.execute(
+                f"UPDATE events SET clip_filename = '' WHERE clip_filename IN ({placeholders})",
+                tuple(cleaned),
+            )

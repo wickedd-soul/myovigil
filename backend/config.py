@@ -41,8 +41,19 @@ POSE_MODEL_PATH = ROOT_DIR / "backend" / "assets" / "pose_landmarker_lite.task"
 DB_PATH = DATA_DIR / "myovigil.db"
 
 
+def harden_path_permissions(path: Path, *, is_dir: bool = False) -> None:
+    """Restrict local data/clip paths to the current user on POSIX platforms."""
+    if os.name == "nt":
+        return
+    try:
+        if path.exists():
+            os.chmod(path, 0o700 if is_dir else 0o600)
+    except OSError:
+        pass
+
+
 def ensure_runtime_dirs() -> None:
-    """Create local data, recordings, and log folders if missing."""
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    RECORDINGS_DIR.mkdir(parents=True, exist_ok=True)
-    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    """Create local data, recordings, and log folders with owner-only permissions on POSIX."""
+    for directory in (DATA_DIR, RECORDINGS_DIR, LOG_DIR):
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        harden_path_permissions(directory, is_dir=True)

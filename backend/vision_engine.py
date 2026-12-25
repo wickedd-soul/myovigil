@@ -192,9 +192,15 @@ def list_connected_cameras(
     return found
 
 
+def _as_clean_str(value: Any, default: str = "") -> str:
+    if value is None:
+        return default
+    return value.strip() if isinstance(value, str) else str(value).strip()
+
+
 def build_capture_source(settings: dict[str, Any]) -> str | int | None:
     """Resolve OpenCV VideoCapture target from user settings."""
-    cam_src = str(settings.get("cameraSource") or "demo")
+    cam_src = _as_clean_str(settings.get("cameraSource"), "demo") or "demo"
     if cam_src == "demo":
         return None
     if cam_src.startswith("cam:"):
@@ -203,17 +209,18 @@ def build_capture_source(settings: dict[str, Any]) -> str | int | None:
         except ValueError:
             return 0
     if cam_src == "network":
-        direct = (settings.get("networkStreamUrl") or "").strip()
+        direct = _as_clean_str(settings.get("networkStreamUrl"))
         if direct:
             return direct
-        ip = (settings.get("cameraIp") or "192.168.1.42").strip()
-        user = (settings.get("cameraUser") or "").strip()
-        pwd = settings.get("cameraPassword") or ""
+        ip = _as_clean_str(settings.get("cameraIp"), "192.168.1.42") or "192.168.1.42"
+        user = _as_clean_str(settings.get("cameraUser"))
+        pwd = settings.get("cameraPassword")
+        pwd_str = pwd if isinstance(pwd, str) else ("" if pwd is None else str(pwd))
         if user:
-            return f"rtsp://{user}:{pwd}@{ip}:554/stream1"
+            return f"rtsp://{user}:{pwd_str}@{ip}:554/stream1"
         return f"rtsp://{ip}:554/stream1"
     if cam_src == "test_video":
-        path = (settings.get("testVideoPath") or "").strip()
+        path = _as_clean_str(settings.get("testVideoPath"))
         return path if path else None
     return None
 

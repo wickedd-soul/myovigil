@@ -9,6 +9,7 @@ Copyright (c) 2026 Amrendra Kumar (wickedd-soul).
 from __future__ import annotations
 
 import os
+import secrets
 import socket
 import sys
 import threading
@@ -70,6 +71,10 @@ def wait_for_server(url: str, timeout_sec: float = 15.0) -> None:
 def main() -> None:
     _configure_gui_stdio()
     try:
+        api_token = os.environ.get("MYOVIGIL_API_TOKEN") or secrets.token_urlsafe(32)
+        os.environ["MYOVIGIL_API_TOKEN"] = api_token
+        os.environ["MYOVIGIL_DESKTOP"] = "1"
+
         import uvicorn
         import webview
 
@@ -77,6 +82,7 @@ def main() -> None:
 
         port = find_free_port()
         base_url = f"http://127.0.0.1:{port}"
+        ui_url = f"{base_url}/#token={api_token}"
 
         config = uvicorn.Config(
             app,
@@ -93,7 +99,7 @@ def main() -> None:
 
         webview.create_window(
             f"{APP_NAME} v{APP_VERSION} — Nocturnal Movement & Adherence Monitor",
-            base_url,
+            ui_url,
             width=1280,
             height=820,
             min_size=(920, 640),

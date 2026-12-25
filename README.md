@@ -75,6 +75,25 @@ MyoVigil runs **100% locally on the user's laptop or desktop** (Windows and macO
 
 ## Release History & Detailed Changelog
 
+### 2026-12-26
+
+#### Back-end
+- **Local Loopback Auth, Host & Origin Hardening (`backend/main.py`, `desktop.py`) — resolves CWE-306, CWE-346, CWE-352:**
+  - Generated a per-launch 256-bit `api_token` (`secrets.token_urlsafe(32)`) checked via `hmac.compare_digest`: `desktop.py` injects it automatically into the native WebView window fragment (`/#token=...`), while headless `uvicorn` prints the authenticated local URL at startup.
+  - Enforced `Authorization: Bearer <token>` on `/api/*` JSON routes and all state-changing `POST`/`PUT`/`PATCH`/`DELETE` requests (blocking `<form>` and `no-cors` CSRF even when a media cookie is present), and added `POST /api/auth/session` to mint an `HttpOnly; SameSite=Strict` media cookie strictly for `<img src="/video_feed">` and `<video src="/api/clips/...">`.
+  - Added `TrustedHostMiddleware` (`127.0.0.1`, `localhost`, `[::1]`, `testserver`) to block DNS-rebinding `Host` headers, plus `Origin` / `Sec-Fetch-Site: cross-site` validation across HTTP API routes and `/ws/alerts` prior to WebSocket accept.
+- **Typed Settings Validation (`backend/main.py`, `backend/vision_engine.py`) — resolves CWE-20:** Replaced the untyped `dict[str, Any]` settings patch handler with strict Pydantic `SettingsPatchBody` (`ConfigDict(extra="forbid")`, `StrictStr` / `StrictInt` / `StrictBool`, `cameraSource` regex, numeric bounds) on `PUT /api/settings` and `POST /api/camera/test`, plus `_as_clean_str()` coercion in `build_capture_source`.
+- **Honest Purge Error Reporting (`backend/main.py`, `backend/database.py`) — resolves CWE-755:** Replaced silent `except Exception: pass` during recording deletion with tracked `failedFiles` reporting and selective `Database.clear_clip_references(filenames)` so locked or concurrently written recordings retain their SQLite event links and `ok` returns `false` if files remain on disk.
+- **POSIX Owner-Only Storage Permissions (`backend/config.py`, `backend/database.py`, `backend/ring_buffer.py`) — resolves CWE-732:** Added `harden_path_permissions()` (`0o700` on `data/`, `recordings/`, `logs/`, and `0o600` on `myovigil.db` and exported `.mp4` clips on POSIX systems).
+- **Security Test Coverage (`backend/tests/test_api.py`):** Added unit and integration tests for Bearer/CSRF enforcement, Host-header DNS rebinding rejection, WebSocket origin checks, strict settings schema rejection, partial purge lock preservation, and POSIX permission hardening (`19 passed`).
+
+#### Front-end
+- **Session Token Bootstrap & Honest Purge Feedback (`frontend/src/lib/api.js`, `frontend/src/App.svelte`, `frontend/src/lib/stores.js`):**
+  - Updated `api.js` to extract `#token=` from `window.location.hash` on launch (clearing it from browser history via `history.replaceState`), call `POST /api/auth/session` for same-origin `SameSite=Strict` media/WebSocket playback, send `Authorization: Bearer` headers on all API calls, and added a headless unlock prompt when opening the UI without a token.
+  - Updated `handlePurgeRecordings()` in `App.svelte` to re-sync events/recordings from the backend and notify the user if locked files could not be deleted rather than hiding their event links.
+
+---
+
 ### 2026-12-23
 
 #### Front-end & Web
@@ -207,7 +226,7 @@ myovigil/
 │   ├── requirements.txt             # Python dependencies
 │   └── tests/
 │       ├── test_detector.py         # 7 unit tests for seizure/jerk detection, pose model, audio boost, IR dark, MP4 export
-│       └── test_api.py              # 7 integration tests for API, SPA traversal guard, DirectShow, WASAPI dB, alarm toggle
+│       └── test_api.py              # 12 integration tests for API auth, CSRF/origin/host guards, validation, purge, DirectShow, WASAPI dB
 ├── packaging/
 │   ├── build_windows.ps1            # One-command build pipeline (UI -> pytest -> PyInstaller -> Inno Setup)
 │   ├── installer.iss                # Inno Setup 6 script producing MyoVigil-Setup-0.2.0-alpha.exe
@@ -245,7 +264,8 @@ myovigil/
 
 | Endpoint / Channel | Method | Purpose |
 | --- | --- | --- |
-| `/api/health` | `GET` | Engine heartbeat and version check |
+| `/api/health` | `GET` | Engine heartbeat and version check (public loopback healthcheck) |
+| `/api/auth/session` | `POST` | Exchanges Bearer token for `HttpOnly; SameSite=Strict` media/WebSocket cookie |
 | `/api/bootstrap` | `GET` | Initial dashboard state (`status`, `events`, `regimen`, `checkin`, `settings`, `recordings`) |
 | `/api/devices/cameras?refresh=bool` | `GET` | Probed local cameras with `(Quality · FPS)` labels + RTSP/demo entries |
 | `/api/devices/mics` | `GET` | Deduplicated WASAPI microphones with `(kHz · Mono/Stereo)` labels |

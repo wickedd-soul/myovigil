@@ -9,25 +9,88 @@ Copyright (c) 2026 Amrendra Kumar (wickedd-soul).
 from __future__ import annotations
 
 import asyncio
+import hmac
 import os
+import re
+import secrets
 import subprocess
 import sys
 import time
+import urllib.parse
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, field_validator
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .audio_monitor import list_connected_mics
-from .config import APP_VERSION, FRONTEND_DIST_DIR, RECORDINGS_DIR
+from .config import APP_VERSION, FRONTEND_DIST_DIR, IS_FROZEN, RECORDINGS_DIR, harden_path_permissions
 from .database import Database
 from .notifier import Notifier
 from .vision_engine import VisionEngine
+
+SESSION_COOKIE_NAME = "myovigil_session"
+TRUSTED_HOSTS = ["127.0.0.1", "localhost", "[::1]", "testserver"]
+TRUSTED_LOCAL_HOSTNAMES = {"127.0.0.1", "localhost", "::1"}
+
+
+def _is_trusted_origin(origin: str | None) -> bool:
+    if origin is None:
+        return True
+    try:
+        parsed = urllib.parse.urlparse(origin.strip())
+    except Exception:
+        return False
+    return parsed.scheme in ("http", "https") and (parsed.hostname or "").lower() in TRUSTED_LOCAL_HOSTNAMES
+
+
+def _is_cross_site_fetch(headers: Any) -> bool:
+    sec_fetch_site = (headers.get("sec-fetch-site") or "").strip().lower()
+    return sec_fetch_site == "cross-site"
+
+
+def _extract_bearer_token(headers: Any) -> str | None:
+    auth = headers.get("authorization") or ""
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip()
+    return None
+
+
+class SettingsPatchBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cameraSource: StrictStr | None = Field(default=None, max_length=64)
+    networkStreamUrl: StrictStr | None = Field(default=None, max_length=1024)
+    cameraIp: StrictStr | None = Field(default=None, max_length=255)
+    cameraUser: StrictStr | None = Field(default=None, max_length=128)
+    cameraPassword: StrictStr | None = Field(default=None, max_length=256)
+    testVideoPath: StrictStr | None = Field(default=None, max_length=1024)
+    micDeviceIndex: StrictInt | None = Field(default=None, ge=-1, le=256)
+    micSensitivity: StrictInt | None = Field(default=None, ge=1, le=100)
+    lighting: Literal["ok", "dark"] | None = None
+    jmeSilent: StrictBool | None = None
+    cancelWindow: StrictInt | None = Field(default=None, ge=5, le=120)
+    contactName: StrictStr | None = Field(default=None, max_length=128)
+    telegramEnabled: StrictBool | None = None
+    telegramChat: StrictStr | None = Field(default=None, max_length=128)
+    telegramBotToken: StrictStr | None = Field(default=None, max_length=256)
+    localAlarmEnabled: StrictBool | None = None
+    alarmVolume: StrictInt | None = Field(default=None, ge=0, le=100)
+    nightDim: StrictBool | None = None
+
+    @field_validator("cameraSource")
+    @classmethod
+    def validate_camera_source(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not re.fullmatch(r"(demo|network|test_video|cam:\d{1,3})", value):
+            raise ValueError("Invalid cameraSource format")
+        return value
 
 
 class EventUpdateBody(BaseModel):
@@ -101,34 +164,84 @@ def create_app(
     db_path: Path | None = None,
     start_engine: bool = True,
     frontend_dist_dir: Path | None = None,
+    api_token: str | None = None,
 ) -> FastAPI:
+    resolved_token = api_token or os.environ.get("MYOVIGIL_API_TOKEN") or secrets.token_urlsafe(32)
     db = Database(db_path=db_path)
     notifier = Notifier()
     ws_manager = ConnectionManager()
     engine = VisionEngine(db=db, notifier=notifier, on_broadcast=ws_manager.broadcast_threadsafe)
+
+    def _is_valid_token(candidate: str | None) -> bool:
+        return bool(candidate) and hmac.compare_digest(candidate, resolved_token)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         ws_manager.loop = asyncio.get_running_loop()
         if start_engine:
             engine.start_background_loop()
+            if (
+                not IS_FROZEN
+                and os.environ.get("MYOVIGIL_DESKTOP") != "1"
+                and "PYTEST_CURRENT_TEST" not in os.environ
+            ):
+                print(f"[MyoVigil] Headless API auth active. Open UI: http://127.0.0.1:8000/#token={resolved_token}")
         try:
             yield
         finally:
             engine.stop_background_loop()
 
     app = FastAPI(title="MyoVigil Local API", version=APP_VERSION, lifespan=lifespan)
+    app.state.api_token = resolved_token
+
+    @app.middleware("http")
+    async def security_gate(request: Request, call_next):
+        path = request.url.path
+        protected_path = path.startswith("/api/") or path == "/video_feed"
+        if not protected_path:
+            return await call_next(request)
+
+        origin = request.headers.get("origin")
+        if _is_cross_site_fetch(request.headers) or (origin is not None and not _is_trusted_origin(origin)):
+            return JSONResponse({"detail": "Untrusted request origin"}, status_code=403)
+
+        if request.method == "OPTIONS" or path == "/api/health":
+            return await call_next(request)
+
+        bearer = _extract_bearer_token(request.headers)
+        allow_cookie_media = request.method == "GET" and (
+            path == "/video_feed" or path.startswith("/api/clips/")
+        )
+        cookie_token = request.cookies.get(SESSION_COOKIE_NAME) if allow_cookie_media else None
+
+        if not (_is_valid_token(bearer) or _is_valid_token(cookie_token)):
+            return JSONResponse({"detail": "Unauthorized"}, status_code=401)
+
+        return await call_next(request)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
     )
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=TRUSTED_HOSTS)
 
     @app.get("/api/health")
     def health() -> dict[str, Any]:
         return {"ok": True, "version": APP_VERSION, "mode": "Python Engine Connected"}
+
+    @app.post("/api/auth/session")
+    def create_media_session(response: Response) -> dict[str, bool]:
+        response.set_cookie(
+            key=SESSION_COOKIE_NAME,
+            value=resolved_token,
+            httponly=True,
+            samesite="strict",
+            path="/",
+        )
+        return {"ok": True}
 
     @app.get("/api/bootstrap")
     def bootstrap() -> dict[str, Any]:
@@ -187,7 +300,8 @@ def create_app(
 
     @app.post("/api/recordings/open")
     def open_recordings_folder() -> dict[str, Any]:
-        RECORDINGS_DIR.mkdir(parents=True, exist_ok=True)
+        RECORDINGS_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+        harden_path_permissions(RECORDINGS_DIR, is_dir=True)
         try:
             if sys.platform == "win32":
                 os.startfile(str(RECORDINGS_DIR))  # type: ignore[attr-defined]
@@ -201,24 +315,34 @@ def create_app(
 
     @app.post("/api/recordings/purge")
     def purge_recordings() -> dict[str, Any]:
-        RECORDINGS_DIR.mkdir(parents=True, exist_ok=True)
-        deleted = 0
+        RECORDINGS_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+        harden_path_permissions(RECORDINGS_DIR, is_dir=True)
+        deleted_names: list[str] = []
+        failed_files: list[dict[str, str]] = []
         freed = 0
         for p in list(RECORDINGS_DIR.iterdir()):
             if p.is_file():
                 try:
                     sz = p.stat().st_size
                     p.unlink()
-                    deleted += 1
+                    deleted_names.append(p.name)
                     freed += sz
-                except Exception:
-                    pass
-        db.clear_clip_references()
+                except OSError as exc:
+                    failed_files.append({"name": p.name, "error": str(exc)})
+
+        orphaned_names = [
+            ev["clipFilename"]
+            for ev in db.list_events()
+            if ev.get("clipFilename") and not (RECORDINGS_DIR / str(ev["clipFilename"])).exists()
+        ]
+        db.clear_clip_references(list(set(deleted_names + orphaned_names)))
+        remaining = _recordings_stats()
         return {
-            "ok": True,
-            "deletedFiles": deleted,
+            "ok": len(failed_files) == 0 and remaining["fileCount"] == 0,
+            "deletedFiles": len(deleted_names),
+            "failedFiles": failed_files,
             "freedBytes": freed,
-            "recordings": _recordings_stats(),
+            "recordings": remaining,
         }
 
     @app.get("/api/status")
@@ -336,14 +460,16 @@ def create_app(
         return db.get_settings()
 
     @app.put("/api/settings")
-    def update_settings(patch: dict[str, Any]) -> dict[str, Any]:
+    def update_settings(body: SettingsPatchBody) -> dict[str, Any]:
+        patch = body.model_dump(exclude_none=True)
         updated = db.update_settings(patch)
         engine.sync_audio_config()
         return updated
 
     @app.post("/api/camera/test")
-    def camera_test(patch: dict[str, Any] | None = None) -> dict[str, Any]:
-        merged = {**db.get_settings(), **(patch or {})}
+    def camera_test(body: SettingsPatchBody | None = None) -> dict[str, Any]:
+        patch = body.model_dump(exclude_none=True) if body is not None else {}
+        merged = {**db.get_settings(), **patch}
         return engine.test_camera_source(merged)
 
     @app.get("/video_feed")
@@ -359,6 +485,22 @@ def create_app(
 
     @app.websocket("/ws/alerts")
     async def ws_alerts(websocket: WebSocket) -> None:
+        origin = websocket.headers.get("origin")
+        if _is_cross_site_fetch(websocket.headers) or (
+            origin is not None and not _is_trusted_origin(origin)
+        ):
+            await websocket.close(code=1008)
+            return
+
+        candidate = (
+            _extract_bearer_token(websocket.headers)
+            or websocket.query_params.get("token")
+            or websocket.cookies.get(SESSION_COOKIE_NAME)
+        )
+        if not _is_valid_token(candidate):
+            await websocket.close(code=1008)
+            return
+
         await ws_manager.connect(websocket)
         try:
             while True:

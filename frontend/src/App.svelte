@@ -28,7 +28,8 @@
     syncCheckin,
     syncSettings,
     testCameraApi,
-    connectAlertsSocket
+    connectAlertsSocket,
+    setApiToken
   } from './lib/api.js';
 
   import Sidebar from './lib/components/Sidebar.svelte';
@@ -47,6 +48,7 @@
   let activeClipId = $state(null);
   let dimOpen = $state(false);
   let dimManualPreview = $state(false);
+  let tokenInput = $state('');
 
   const AUTO_DIM_MS = 30_000;
 
@@ -57,31 +59,49 @@
   let sosInterval;
   let disconnectWs;
 
-  onMount(() => {
-    (async () => {
-      const boot = await fetchBootstrap();
-      if (boot) {
-        appState.set({
-          events: boot.events || [],
-          regimen: boot.regimen || structuredClone(defaultState.regimen),
-          checkin: boot.checkin || structuredClone(defaultState.checkin),
-          settings: { ...defaultState.settings, ...(boot.settings || {}) },
-          recordings: boot.recordings || structuredClone(defaultState.recordings)
-        });
-        isWatching = Boolean(boot.status?.isWatching);
-        watchSeconds = Number(boot.status?.elapsedSec || 0);
-        if (isWatching) {
-          watchInterval = setInterval(() => {
-            watchSeconds += 1;
-          }, 1000);
-        }
-        if (boot.status?.pendingSos) {
-          sosOpen = true;
-          sosRemaining = boot.status.pendingSos.remaining;
-        }
-        disconnectWs = connectAlertsSocket(handleSocketMessage);
+  async function initBackendSession() {
+    const boot = await fetchBootstrap();
+    if (boot) {
+      appState.set({
+        events: boot.events || [],
+        regimen: boot.regimen || structuredClone(defaultState.regimen),
+        checkin: boot.checkin || structuredClone(defaultState.checkin),
+        settings: { ...defaultState.settings, ...(boot.settings || {}) },
+        recordings: boot.recordings || structuredClone(defaultState.recordings)
+      });
+      isWatching = Boolean(boot.status?.isWatching);
+      watchSeconds = Number(boot.status?.elapsedSec || 0);
+      if (isWatching && !watchInterval) {
+        watchInterval = setInterval(() => {
+          watchSeconds += 1;
+        }, 1000);
       }
-    })();
+      if (boot.status?.pendingSos) {
+        sosOpen = true;
+        sosRemaining = boot.status.pendingSos.remaining;
+      }
+      if (disconnectWs) disconnectWs();
+      disconnectWs = connectAlertsSocket(handleSocketMessage);
+      return true;
+    }
+    return false;
+  }
+
+  async function submitHeadlessToken(e) {
+    e.preventDefault();
+    if (!tokenInput.trim()) return;
+    setApiToken(tokenInput);
+    const ok = await initBackendSession();
+    if (ok) {
+      tokenInput = '';
+      notify('Local MyoVigil session unlocked.');
+    } else {
+      notify('Invalid session token. Copy the #token=... value printed in your terminal.');
+    }
+  }
+
+  onMount(() => {
+    initBackendSession();
 
     return () => {
       clearInterval(watchInterval);
@@ -494,15 +514,31 @@
   async function handlePurgeRecordings() {
     if ($backendStatus.connected) {
       const res = await purgeRecordingsApi();
-      if (res?.ok) {
-        appState.update((s) => ({
-          ...s,
-          recordings: res.recordings,
-          events: s.events.map((ev) => ({ ...ev, clipUrl: '', clipFilename: '' }))
-        }));
-        notify(`Purged ${res.deletedFiles} saved video ${res.deletedFiles === 1 ? 'clip' : 'clips'} from disk.`);
+      if (res) {
+        const boot = await fetchBootstrap();
+        if (boot) {
+          appState.update((s) => ({
+            ...s,
+            events: boot.events || [],
+            recordings: boot.recordings || res.recordings || s.recordings
+          }));
+        } else {
+          appState.update((s) => ({ ...s, recordings: res.recordings || s.recordings }));
+        }
+        if (res.ok) {
+          notify(`Purged ${res.deletedFiles} saved video ${res.deletedFiles === 1 ? 'clip' : 'clips'} from disk.`);
+        } else {
+          const failedCount = res.failedFiles?.length || 0;
+          notify(
+            failedCount > 0
+              ? `Could not delete ${failedCount} locked recording(s); kept their event links.`
+              : 'Some recordings remain on disk and were kept in event history.'
+          );
+        }
         return;
       }
+      notify('Could not reach backend to purge recordings.');
+      return;
     }
     appState.update((s) => ({
       ...s,
@@ -545,6 +581,31 @@
 
   <div class="flex min-w-0 flex-1 flex-col">
     <main class="mx-auto w-full max-w-7xl flex-1 px-5 py-6 md:px-8 md:py-7">
+      {#if $backendStatus.authRequired}
+        <form
+          onsubmit={submitHeadlessToken}
+          class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-100"
+        >
+          <div>
+            <span class="font-semibold text-amber-200">Session token required:</span>
+            Open the <code class="rounded bg-black/30 px-1 py-0.5">#token=...</code> URL printed in the headless server console, or paste the token here.
+          </div>
+          <div class="flex items-center gap-2">
+            <input
+              type="password"
+              bind:value={tokenInput}
+              placeholder="Paste session token"
+              class="rounded-lg border border-amber-500/40 bg-[#0b1222] px-2.5 py-1.5 text-xs text-slate-100 focus:border-indigo-400 focus:outline-none"
+            />
+            <button
+              type="submit"
+              class="rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-400"
+            >
+              Unlock
+            </button>
+          </div>
+        </form>
+      {/if}
       {#if activeTab === 'tonight'}
         <TonightView
           stateData={$appState}
