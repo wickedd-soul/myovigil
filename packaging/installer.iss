@@ -3,9 +3,9 @@
 ; Copyright (c) 2026 Amrendra Kumar (wickedd-soul). Licensed under GNU AGPLv3.
 
 #define MyAppBaseName "MyoVigil"
-#define MyAppVersion "0.2.0"
-#define MyAppDisplayVersion "0.2.0-alpha"
-#define MyAppName "MyoVigil v0.2.0-alpha"
+#define MyAppVersion "0.2.1"
+#define MyAppDisplayVersion "0.2.1-alpha"
+#define MyAppName "MyoVigil v0.2.1-alpha"
 #define MyAppPublisher "Amrendra Kumar (wickedd-soul)"
 #define MyAppURL "https://github.com/wickedd-soul/myovigil"
 #define MyAppExeName "MyoVigil.exe"

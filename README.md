@@ -9,10 +9,10 @@
   All contributors must retain this copyright header and follow the offline-privacy rules below.
 -->
 
-# MyoVigil v0.2.0-alpha — Offline Nocturnal Epilepsy, JME & Adherence Monitor
+# MyoVigil v0.2.1-alpha — Offline Nocturnal Epilepsy, JME & Adherence Monitor
 
 > **Project Website & Windows Download (No Python or Coding Setup Required):**  
-> Visit **[https://wickedd-soul.github.io/myovigil/](https://wickedd-soul.github.io/myovigil/)** or grab **`MyoVigil-Setup-0.2.0-alpha.exe`** from **[GitHub Releases](https://github.com/wickedd-soul/myovigil/releases/latest)** (`v0.2.0-alpha`).  
+> Visit **[https://wickedd-soul.github.io/myovigil/](https://wickedd-soul.github.io/myovigil/)** or grab **`MyoVigil-Setup-0.2.1-alpha.exe`** from **[GitHub Releases](https://github.com/wickedd-soul/myovigil/releases/latest)** (`v0.2.1-alpha`).  
 > *(Note: This early developmental alpha pre-release uses deterministic motion/FFT + pose/audio heuristics and is not yet Authenticode-signed, so Windows SmartScreen may show **"More info" -> "Run anyway"** until open-source code signing is connected.)*
 
 > **IMPORTANT NOTICE — NO CLINICAL DATASETS OR SEIZURE CLIPS YET (SEEKING CONTRIBUTORS):**  
@@ -93,6 +93,9 @@ MyoVigil runs **100% locally on the user's laptop or desktop** (Windows and macO
   - Updated `api.js` to hold `api_token` strictly in JavaScript memory (clearing `#token=` from the URL bar via `history.replaceState`), added `fetchAuthorizedClipUrl()` and `Content-Length`-framed `streamAuthorizedVideoFeed()` (`Authorization: Bearer` blob streaming without cookies), and switched `connectAlertsSocket()` to request a single-use `/api/auth/ws-ticket`.
   - Removed all `localStorage` persistence of health events, regimen data, and credentials in `stores.js` (purging any legacy key on startup) so sensitive data never outlives the session or leaks to another app on the same origin.
   - Updated `handlePurgeRecordings()` in `App.svelte` to re-sync events/recordings from the backend and notify the user if locked files could not be deleted rather than hiding their event links.
+
+#### Packaging & Release
+- **Version Bump & Installer Rebuild (`v0.2.1-alpha`):** Bumped app metadata (`backend/config.py`), frontend (`package.json`, `Sidebar.svelte`, `index.html`), Inno Setup installer (`MyoVigil-Setup-0.2.1-alpha.exe`), landing page links & SHA-256 (`docs/index.html`), and documentation from `v0.2.0-alpha` to `v0.2.1-alpha` so the distributed Windows installer includes today's loopback authentication, host/origin hardening, typed settings validation, honest purge error handling, POSIX permissions, and memory-only frontend storage updates.
 
 ---
 
@@ -231,7 +234,7 @@ myovigil/
 │       └── test_api.py              # 13 integration tests for API auth, HMAC verify, socket lock, CSRF/origin/host guards, validation, purge, DirectShow, WASAPI dB
 ├── packaging/
 │   ├── build_windows.ps1            # One-command build pipeline (UI -> pytest -> PyInstaller -> Inno Setup)
-│   ├── installer.iss                # Inno Setup 6 script producing MyoVigil-Setup-0.2.0-alpha.exe
+│   ├── installer.iss                # Inno Setup 6 script producing MyoVigil-Setup-0.2.1-alpha.exe
 │   ├── make_icon.py                 # Generates multi-resolution Windows .ico badge
 │   ├── requirements-build.txt       # Build-only tools (pyinstaller, pillow)
 │   ├── myovigil.ico                 # Application icon
@@ -332,7 +335,7 @@ Runs Vite at `http://localhost:5173`. If the Python backend is not running, the 
 
 ## Roadmap
 
-- [x] **Windows Desktop Installer:** Standalone `MyoVigil-Setup-0.2.0-alpha.exe` published under [GitHub Releases](https://github.com/wickedd-soul/myovigil/releases/latest) (macOS `.dmg` planned next).
+- [x] **Windows Desktop Installer:** Standalone `MyoVigil-Setup-0.2.1-alpha.exe` published under [GitHub Releases](https://github.com/wickedd-soul/myovigil/releases/latest) (macOS `.dmg` planned next).
 - [ ] **Code-Signed Releases:** Set up open-source Authenticode signing (SignPath Foundation) under **GNU AGPLv3** to remove Windows SmartScreen warnings.
 - [ ] **Clinical & Dataset Validation:** Calibrate sensitivity and reduce false alarms using publicly licensed or ethics-approved nocturnal seizure and normal-sleep control datasets with medical & neuroscience collaborators.
 
@@ -350,7 +353,7 @@ Runs Vite at `http://localhost:5173`. If the Python backend is not running, the 
 ## Privacy, Ethics & Contributing
 
 - **100% Offline Patient Data:** All video/audio processing, SQLite databases (`data/`), and recorded clips (`recordings/`) remain strictly on the user's local device. Never commit real bedroom footage or patient data to Git/GitHub.
-- **Alpha Local Security Notes:** `serve_spa` confines static files strictly inside `frontend/dist`, and `desktop.py` binds a random localhost port. In headless port `8000` dev mode, mutating `POST` routes do not yet require an auth token, and optional Telegram/RTSP credentials are stored locally in plain-text SQLite (`myovigil.db`).
+- **Alpha Local Security Notes:** `serve_spa` confines static files strictly inside `frontend/dist`, `desktop.py` holds an exclusive loopback socket (`SO_EXCLUSIVEADDRUSE` on Windows) verified via HMAC startup challenge, and all protected `/api/*`, `/video_feed`, and `/ws/alerts` endpoints enforce per-launch Bearer token / single-use WebSocket ticket authentication alongside `Host` and exact-port `Origin` validation. Health events persist strictly in local SQLite (`myovigil.db`) with owner-only permissions on POSIX (`0o700`/`0o600`) rather than browser `localStorage`, and optional Telegram/RTSP credentials stay local on disk.
 - **Public/Simulated Data Only for Development:** Model calibration, unit tests, and community validation may only use publicly licensed datasets, synthetic canvas/video frames, or acted test footage.
 - **Open-Source Attribution:** Contributors agree that all code and ideas contributed to this repository remain open-source for life under **GNU AGPLv3** ([LICENSE](LICENSE)) with original author attribution (`Amrendra Kumar / wickedd-soul`) preserved.
 - **Collaborate / Get in Touch:** **[Open a GitHub Issue](https://github.com/wickedd-soul/myovigil/issues)** · **[work.amrendrakumar@gmail.com](mailto:work.amrendrakumar@gmail.com)** · **[Discord: ._lidocaine](https://discord.com/users/1354751811147403344)**
