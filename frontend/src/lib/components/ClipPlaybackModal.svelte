@@ -1,12 +1,49 @@
 <script>
   import { X } from '@lucide/svelte';
   import BedroomPreview from './BedroomPreview.svelte';
+  import { fetchAuthorizedClipUrl } from '../api.js';
 
   let { eventItem, onClose, onMarkEvent, onSaveNote } = $props();
 
   let playing = $state(true);
   let progress = $state(0);
   let noteDraft = $state('');
+  let clipObjectUrl = $state('');
+  let clipLoadError = $state(false);
+
+  $effect(() => {
+    const clipUrl = eventItem?.clipUrl || '';
+    if (!clipUrl) {
+      clipObjectUrl = '';
+      clipLoadError = false;
+      return;
+    }
+    const controller = new AbortController();
+    let createdUrl = '';
+    clipLoadError = false;
+    fetchAuthorizedClipUrl(clipUrl, controller.signal)
+      .then((url) => {
+        if (controller.signal.aborted) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        createdUrl = url;
+        clipObjectUrl = url;
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          clipLoadError = true;
+        }
+      });
+
+    return () => {
+      controller.abort();
+      if (createdUrl) {
+        URL.revokeObjectURL(createdUrl);
+      }
+      clipObjectUrl = '';
+    };
+  });
 
   $effect(() => {
     if (eventItem) {
@@ -59,9 +96,19 @@
 
       {#if eventItem.clipUrl}
         <div class="overflow-hidden rounded-xl border border-slate-700 bg-black">
-          <video src={eventItem.clipUrl} controls autoplay playsinline class="aspect-video w-full">
-            <track kind="captions" />
-          </video>
+          {#if clipObjectUrl}
+            <video src={clipObjectUrl} controls autoplay playsinline class="aspect-video w-full">
+              <track kind="captions" />
+            </video>
+          {:else if clipLoadError}
+            <div class="flex aspect-video w-full items-center justify-center text-xs text-rose-300">
+              Unable to load authenticated recording clip.
+            </div>
+          {:else}
+            <div class="flex aspect-video w-full items-center justify-center text-xs text-slate-400">
+              Loading saved recording clip...
+            </div>
+          {/if}
         </div>
       {:else}
         <div class="relative">

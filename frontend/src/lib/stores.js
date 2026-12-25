@@ -1,6 +1,6 @@
 import { writable } from 'svelte/store';
 
-const STORAGE_KEY = 'myovigil_app_state_v1';
+const LEGACY_STORAGE_KEY = 'myovigil_app_state_v1';
 
 export const defaultEvents = [
   {
@@ -71,37 +71,17 @@ export const defaultState = {
 };
 
 function loadInitialState() {
+  // Never read or persist sensitive health history or credentials in browser localStorage;
+  // live state is persisted solely in the local SQLite database. Purge any legacy entry.
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return structuredClone(defaultState);
-    const parsed = JSON.parse(raw);
-    return {
-      events: Array.isArray(parsed.events) ? parsed.events : structuredClone(defaultEvents),
-      checkin: { ...defaultState.checkin, ...(parsed.checkin || {}) },
-      regimen: {
-        ...defaultState.regimen,
-        ...(parsed.regimen || {}),
-        medications: Array.isArray(parsed.regimen?.medications)
-          ? parsed.regimen.medications
-          : structuredClone(defaultState.regimen.medications)
-      },
-      settings: { ...defaultState.settings, ...(parsed.settings || {}) },
-      recordings: { ...defaultState.recordings, ...(parsed.recordings || {}) }
-    };
+    localStorage.removeItem(LEGACY_STORAGE_KEY);
   } catch {
-    return structuredClone(defaultState);
+    // Ignore storage unavailability
   }
+  return structuredClone(defaultState);
 }
 
 export const appState = writable(loadInitialState());
-
-appState.subscribe((val) => {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(val));
-  } catch {
-    // Ignore storage errors
-  }
-});
 
 export const backendStatus = writable({
   connected: false,

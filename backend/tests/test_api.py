@@ -195,20 +195,26 @@ def test_api_requires_auth_rejects_untrusted_host_origin_and_csrf(tmp_path: Path
         assert unauth_client.get("/api/health").status_code == 200
         assert unauth_client.get("/api/bootstrap").status_code == 401
         assert unauth_client.get("/api/settings").status_code == 401
+        assert unauth_client.get("/video_feed").status_code == 401
+        assert unauth_client.get("/api/clips/nonexistent.mp4").status_code == 401
+        assert unauth_client.post("/api/auth/ws-ticket").status_code == 401
         assert unauth_client.post("/api/monitor/stop").status_code == 401
         assert unauth_client.post("/api/sos/cancel").status_code == 401
         assert unauth_client.post("/api/recordings/purge").status_code == 401
 
-        # Establishing a SameSite=Strict media cookie requires the Bearer token
-        assert unauth_client.post("/api/auth/session").status_code == 401
-        sess = unauth_client.post("/api/auth/session", headers=_auth_headers(app))
-        assert sess.status_code == 200
-        assert "myovigil_session" in unauth_client.cookies
-
-        # State-changing POSTs still fail with cookie only (blocks CSRF form/no-CORS posts)
-        assert unauth_client.post("/api/monitor/stop").status_code == 401
-        assert unauth_client.post("/api/sos/cancel").status_code == 401
-        assert unauth_client.post("/api/recordings/purge").status_code == 401
+        # Cookies must never authenticate API, stream, or state-changing endpoints
+        cookie_only = unauth_client.post(
+            "/api/monitor/stop",
+            cookies={"myovigil_session": app.state.api_token},
+        )
+        assert cookie_only.status_code == 401
+        assert (
+            unauth_client.get(
+                "/video_feed",
+                cookies={"myovigil_session": app.state.api_token},
+            ).status_code
+            == 401
+        )
 
         # DNS-rebinding Host headers must be rejected
         rebind = unauth_client.get(
@@ -217,18 +223,42 @@ def test_api_requires_auth_rejects_untrusted_host_origin_and_csrf(tmp_path: Path
         )
         assert rebind.status_code == 400
 
-        # Cross-site / untrusted Origin headers must be rejected even with Bearer token
+        # Cross-site / untrusted / cross-port loopback origins must be rejected
         bad_origin = unauth_client.post(
             "/api/monitor/stop",
-            headers={**_auth_headers(app), "Origin": "https://evil.com"},
+            headers={**_auth_headers(app), "Host": "127.0.0.1:8000", "Origin": "https://evil.com"},
         )
         assert bad_origin.status_code == 403
+
+        cross_port = unauth_client.get(
+            "/api/bootstrap",
+            headers={**_auth_headers(app), "Host": "127.0.0.1:8000", "Origin": "http://127.0.0.1:5173"},
+        )
+        assert cross_port.status_code == 403
 
         cross_site = unauth_client.post(
             "/api/sos/cancel",
             headers={**_auth_headers(app), "Sec-Fetch-Site": "cross-site"},
         )
         assert cross_site.status_code == 403
+
+        # Production app must not expose credentialed CORS headers to other ports
+        preflight = unauth_client.options(
+            "/api/bootstrap",
+            headers={
+                "Host": "127.0.0.1:8000",
+                "Origin": "http://localhost:5173",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        assert "access-control-allow-credentials" not in preflight.headers
+
+        # Exact matching Origin + Host + Bearer token succeeds
+        exact_ok = unauth_client.get(
+            "/api/bootstrap",
+            headers={**_auth_headers(app), "Host": "127.0.0.1:8000", "Origin": "http://127.0.0.1:8000"},
+        )
+        assert exact_ok.status_code == 200
 
 
 def test_websocket_requires_trusted_origin_and_token(tmp_path: Path) -> None:
@@ -238,18 +268,36 @@ def test_websocket_requires_trusted_origin_and_token(tmp_path: Path) -> None:
             with client.websocket_connect("/ws/alerts"):
                 pass
 
+        # Mint single-use WS ticket with valid Bearer token
+        ticket_resp = client.post(
+            "/api/auth/ws-ticket",
+            headers={**_auth_headers(app), "Host": "127.0.0.1:8000", "Origin": "http://127.0.0.1:8000"},
+        )
+        assert ticket_resp.status_code == 200
+        ticket = ticket_resp.json()["ticket"]
+
+        # Cross-port loopback origin is rejected even with valid ticket
         with pytest.raises(WebSocketDisconnect):
             with client.websocket_connect(
-                f"/ws/alerts?token={app.state.api_token}",
-                headers={"Origin": "https://evil.com"},
+                f"/ws/alerts?ticket={ticket}",
+                headers={"Host": "127.0.0.1:8000", "Origin": "http://127.0.0.1:9999"},
             ):
                 pass
 
+        # Exact matching Origin + Host + single-use ticket connects cleanly
         with client.websocket_connect(
-            f"/ws/alerts?token={app.state.api_token}",
-            headers={"Origin": "http://127.0.0.1:8000"},
+            f"/ws/alerts?ticket={ticket}",
+            headers={"Host": "127.0.0.1:8000", "Origin": "http://127.0.0.1:8000"},
         ):
             pass
+
+        # Ticket cannot be replayed once consumed
+        with pytest.raises(WebSocketDisconnect):
+            with client.websocket_connect(
+                f"/ws/alerts?ticket={ticket}",
+                headers={"Host": "127.0.0.1:8000", "Origin": "http://127.0.0.1:8000"},
+            ):
+                pass
 
 
 def test_settings_validation_rejects_invalid_types_and_preserves_db(tmp_path: Path) -> None:

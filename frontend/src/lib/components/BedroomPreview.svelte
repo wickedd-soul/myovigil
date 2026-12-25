@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte';
+  import { streamAuthorizedVideoFeed } from '../api.js';
 
   let {
     darkWarning = false,
@@ -14,6 +15,50 @@
 
   let canvasEl = $state(null);
   let videoEl = $state(null);
+  let liveFeedUrl = $state('');
+
+  $effect(() => {
+    if (!backendLive || paused) {
+      if (liveFeedUrl) {
+        URL.revokeObjectURL(liveFeedUrl);
+        liveFeedUrl = '';
+      }
+      return;
+    }
+
+    const controller = new AbortController();
+    let activeUrl = '';
+
+    (async () => {
+      while (!controller.signal.aborted) {
+        try {
+          await streamAuthorizedVideoFeed((nextUrl) => {
+            if (controller.signal.aborted) {
+              URL.revokeObjectURL(nextUrl);
+              return;
+            }
+            const prevUrl = activeUrl;
+            activeUrl = nextUrl;
+            liveFeedUrl = nextUrl;
+            if (prevUrl) {
+              URL.revokeObjectURL(prevUrl);
+            }
+          }, controller.signal);
+        } catch {
+          if (controller.signal.aborted) break;
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+      }
+    })();
+
+    return () => {
+      controller.abort();
+      if (activeUrl) {
+        URL.revokeObjectURL(activeUrl);
+      }
+      liveFeedUrl = '';
+    };
+  });
 
   $effect(() => {
     if (videoEl && webcamStream) {
@@ -155,7 +200,13 @@
       Live preview paused while Night Dim is active
     </div>
   {:else if backendLive}
-    <img src="/video_feed" alt="Live camera stream" class="h-full w-full object-cover" />
+    {#if liveFeedUrl}
+      <img src={liveFeedUrl} alt="Live camera stream" class="h-full w-full object-cover" />
+    {:else}
+      <div class="flex h-full w-full items-center justify-center text-xs text-slate-400">
+        Connecting encrypted local stream...
+      </div>
+    {/if}
   {:else if webcamStream}
     <video bind:this={videoEl} autoplay playsinline muted class="h-full w-full object-cover"></video>
   {:else}

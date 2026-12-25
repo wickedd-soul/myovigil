@@ -21,8 +21,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, field_validator
@@ -34,19 +33,34 @@ from .database import Database
 from .notifier import Notifier
 from .vision_engine import VisionEngine
 
-SESSION_COOKIE_NAME = "myovigil_session"
 TRUSTED_HOSTS = ["127.0.0.1", "localhost", "[::1]", "testserver"]
 TRUSTED_LOCAL_HOSTNAMES = {"127.0.0.1", "localhost", "::1"}
+WS_TICKET_TTL_SEC = 30.0
+WS_MAX_PENDING_TICKETS = 32
 
 
-def _is_trusted_origin(origin: str | None) -> bool:
+def _is_trusted_origin(origin: str | None, host_header: str | None = None) -> bool:
+    """Verify Origin is a loopback HTTP(S) origin matching the target host and port."""
     if origin is None:
         return True
     try:
         parsed = urllib.parse.urlparse(origin.strip())
     except Exception:
         return False
-    return parsed.scheme in ("http", "https") and (parsed.hostname or "").lower() in TRUSTED_LOCAL_HOSTNAMES
+    if parsed.scheme not in ("http", "https"):
+        return False
+    hostname = (parsed.hostname or "").lower()
+    if hostname not in TRUSTED_LOCAL_HOSTNAMES:
+        return False
+    if host_header:
+        expected_netloc = host_header.strip().lower()
+        actual_netloc = parsed.netloc.lower()
+        if actual_netloc != expected_netloc:
+            # Allow Vite dev origin only when explicitly opted in for local frontend development
+            dev_origins = {"127.0.0.1:5173", "localhost:5173"}
+            if not (os.environ.get("MYOVIGIL_DEV_CORS") == "1" and actual_netloc in dev_origins):
+                return False
+    return True
 
 
 def _is_cross_site_fetch(headers: Any) -> bool:
@@ -171,9 +185,39 @@ def create_app(
     notifier = Notifier()
     ws_manager = ConnectionManager()
     engine = VisionEngine(db=db, notifier=notifier, on_broadcast=ws_manager.broadcast_threadsafe)
+    ws_tickets: dict[str, float] = {}
 
     def _is_valid_token(candidate: str | None) -> bool:
         return bool(candidate) and hmac.compare_digest(candidate, resolved_token)
+
+    def _issue_ws_ticket() -> str:
+        now = time.monotonic()
+        expired = [k for k, exp in ws_tickets.items() if exp <= now]
+        for k in expired:
+            ws_tickets.pop(k, None)
+        if len(ws_tickets) >= WS_MAX_PENDING_TICKETS:
+            oldest = next(iter(ws_tickets))
+            ws_tickets.pop(oldest, None)
+        ticket = secrets.token_urlsafe(24)
+        ws_tickets[ticket] = now + WS_TICKET_TTL_SEC
+        return ticket
+
+    def _consume_ws_ticket(ticket: str | None) -> bool:
+        if not ticket:
+            return False
+        now = time.monotonic()
+        exp = ws_tickets.pop(ticket, None)
+        return exp is not None and exp > now
+
+    def require_api_auth(request: Request) -> None:
+        origin = request.headers.get("origin")
+        host_header = request.headers.get("host")
+        if _is_cross_site_fetch(request.headers) or (
+            origin is not None and not _is_trusted_origin(origin, host_header)
+        ):
+            raise HTTPException(status_code=403, detail="Untrusted request origin")
+        if not _is_valid_token(_extract_bearer_token(request.headers)):
+            raise HTTPException(status_code=401, detail="Unauthorized")
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -202,48 +246,43 @@ def create_app(
             return await call_next(request)
 
         origin = request.headers.get("origin")
-        if _is_cross_site_fetch(request.headers) or (origin is not None and not _is_trusted_origin(origin)):
+        host_header = request.headers.get("host")
+        if _is_cross_site_fetch(request.headers) or (
+            origin is not None and not _is_trusted_origin(origin, host_header)
+        ):
             return JSONResponse({"detail": "Untrusted request origin"}, status_code=403)
 
-        if request.method == "OPTIONS" or path == "/api/health":
+        if path == "/api/health":
             return await call_next(request)
 
-        bearer = _extract_bearer_token(request.headers)
-        allow_cookie_media = request.method == "GET" and (
-            path == "/video_feed" or path.startswith("/api/clips/")
-        )
-        cookie_token = request.cookies.get(SESSION_COOKIE_NAME) if allow_cookie_media else None
-
-        if not (_is_valid_token(bearer) or _is_valid_token(cookie_token)):
+        if not _is_valid_token(_extract_bearer_token(request.headers)):
             return JSONResponse({"detail": "Unauthorized"}, status_code=401)
 
         return await call_next(request)
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
-        allow_credentials=True,
-        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type"],
-    )
+    if os.environ.get("MYOVIGIL_DEV_CORS") == "1":
+        from fastapi.middleware.cors import CORSMiddleware
+
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
+            allow_credentials=False,
+            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type"],
+        )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=TRUSTED_HOSTS)
+
+    api_router = APIRouter(prefix="/api", dependencies=[Depends(require_api_auth)])
 
     @app.get("/api/health")
     def health() -> dict[str, Any]:
         return {"ok": True, "version": APP_VERSION, "mode": "Python Engine Connected"}
 
-    @app.post("/api/auth/session")
-    def create_media_session(response: Response) -> dict[str, bool]:
-        response.set_cookie(
-            key=SESSION_COOKIE_NAME,
-            value=resolved_token,
-            httponly=True,
-            samesite="strict",
-            path="/",
-        )
-        return {"ok": True}
+    @api_router.post("/auth/ws-ticket")
+    def create_ws_ticket() -> dict[str, str]:
+        return {"ticket": _issue_ws_ticket()}
 
-    @app.get("/api/bootstrap")
+    @api_router.get("/bootstrap")
     def bootstrap() -> dict[str, Any]:
         return {
             "status": engine.get_status(),
@@ -254,7 +293,7 @@ def create_app(
             "recordings": _recordings_stats(),
         }
 
-    @app.get("/api/devices/cameras")
+    @api_router.get("/devices/cameras")
     def get_cameras(refresh: bool = False) -> list[dict[str, Any]]:
         cameras = engine.get_cameras(force_refresh=refresh)
         cameras.append(
@@ -277,7 +316,7 @@ def create_app(
         )
         return cameras
 
-    @app.get("/api/devices/mics")
+    @api_router.get("/devices/mics")
     def get_mics() -> list[dict[str, Any]]:
         mics = list_connected_mics()
         return [
@@ -290,15 +329,15 @@ def create_app(
             *mics,
         ]
 
-    @app.get("/api/devices/mic-level")
+    @api_router.get("/devices/mic-level")
     def get_mic_level() -> dict[str, Any]:
         return engine.get_mic_level()
 
-    @app.get("/api/recordings/stats")
+    @api_router.get("/recordings/stats")
     def recordings_stats() -> dict[str, Any]:
         return _recordings_stats()
 
-    @app.post("/api/recordings/open")
+    @api_router.post("/recordings/open")
     def open_recordings_folder() -> dict[str, Any]:
         RECORDINGS_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
         harden_path_permissions(RECORDINGS_DIR, is_dir=True)
@@ -313,7 +352,7 @@ def create_app(
         except Exception as exc:
             return {"ok": False, "path": str(RECORDINGS_DIR), "detail": str(exc)}
 
-    @app.post("/api/recordings/purge")
+    @api_router.post("/recordings/purge")
     def purge_recordings() -> dict[str, Any]:
         RECORDINGS_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
         harden_path_permissions(RECORDINGS_DIR, is_dir=True)
@@ -345,34 +384,34 @@ def create_app(
             "recordings": remaining,
         }
 
-    @app.get("/api/status")
+    @api_router.get("/status")
     def get_status() -> dict[str, Any]:
         return engine.get_status()
 
-    @app.post("/api/monitor/start")
+    @api_router.post("/monitor/start")
     def monitor_start() -> dict[str, Any]:
         return engine.start_watching()
 
-    @app.post("/api/monitor/stop")
+    @api_router.post("/monitor/stop")
     def monitor_stop() -> dict[str, Any]:
         return engine.stop_watching()
 
-    @app.post("/api/monitor/simulate")
+    @api_router.post("/monitor/simulate")
     def monitor_simulate(body: SimulateBody) -> dict[str, Any]:
         ev = engine.trigger_simulated_event(body.kind)
         return {"event": ev, "status": engine.get_status(), "recordings": _recordings_stats()}
 
-    @app.post("/api/sos/cancel")
+    @api_router.post("/sos/cancel")
     def sos_cancel() -> dict[str, Any]:
         ev = engine.cancel_sos()
         return {"canceled": ev is not None, "event": ev}
 
-    @app.post("/api/sos/trigger")
+    @api_router.post("/sos/trigger")
     def sos_trigger() -> dict[str, Any]:
         ev = engine.dispatch_sos_now()
         return {"sent": ev is not None, "event": ev}
 
-    @app.post("/api/sos/test")
+    @api_router.post("/sos/test")
     def sos_test() -> dict[str, Any]:
         settings = db.get_settings()
         if settings.get("localAlarmEnabled", True):
@@ -390,18 +429,18 @@ def create_app(
             message="MyoVigil Test Alert: Caregiver SOS connection is working.",
         )
 
-    @app.get("/api/events")
+    @api_router.get("/events")
     def list_events() -> list[dict[str, Any]]:
         return db.list_events()
 
-    @app.patch("/api/events/{event_id}")
+    @api_router.patch("/events/{event_id}")
     def update_event(event_id: str, body: EventUpdateBody) -> dict[str, Any]:
         updated = db.update_event(event_id, status=body.status, note=body.note)
         if not updated:
             raise HTTPException(status_code=404, detail="Event not found")
         return updated
 
-    @app.get("/api/clips/{filename}")
+    @api_router.get("/clips/{filename}")
     def get_clip(filename: str) -> FileResponse:
         safe_name = Path(filename).name
         clip_path = RECORDINGS_DIR / safe_name
@@ -413,25 +452,25 @@ def create_app(
             headers={"Content-Disposition": f'inline; filename="{safe_name}"'},
         )
 
-    @app.get("/api/regimen")
+    @api_router.get("/regimen")
     def get_regimen() -> dict[str, Any]:
         return db.get_regimen()
 
-    @app.put("/api/regimen")
+    @api_router.put("/regimen")
     def update_regimen(body: RegimenUpdateBody) -> dict[str, Any]:
         patch = body.model_dump(exclude_none=True)
         return db.update_regimen(patch)
 
-    @app.post("/api/regimen/meds")
+    @api_router.post("/regimen/meds")
     def add_med(body: MedicationCreateBody) -> dict[str, Any]:
         return db.add_medication(body.name, body.dose, body.time)
 
-    @app.delete("/api/regimen/meds/{med_id}")
+    @api_router.delete("/regimen/meds/{med_id}")
     def delete_med(med_id: str) -> dict[str, bool]:
         db.remove_medication(med_id)
         return {"ok": True}
 
-    @app.post("/api/regimen/meds/{med_id}/toggle")
+    @api_router.post("/regimen/meds/{med_id}/toggle")
     def toggle_med(med_id: str) -> dict[str, Any]:
         reg = db.get_regimen()
         current = next((m for m in reg["medications"] if m["id"] == med_id), None)
@@ -441,7 +480,7 @@ def create_app(
         updated = db.set_medication_status(med_id, next_status)
         return updated or current
 
-    @app.post("/api/regimen/meds/{med_id}/due")
+    @api_router.post("/regimen/meds/{med_id}/due")
     def mark_med_due(med_id: str) -> dict[str, Any]:
         updated = db.set_medication_status(med_id, "due", reminded_today=True)
         if not updated:
@@ -451,34 +490,41 @@ def create_app(
             notifier.play_local_chime(int(settings.get("alarmVolume", 75)), urgent=False)
         return updated
 
-    @app.put("/api/checkin")
+    @api_router.put("/checkin")
     def update_checkin(body: CheckinUpdateBody) -> dict[str, Any]:
         return db.update_checkin(actual_sleep_hours=body.actualSleepHours, groggy=body.groggy)
 
-    @app.get("/api/settings")
+    @api_router.get("/settings")
     def get_settings() -> dict[str, Any]:
         return db.get_settings()
 
-    @app.put("/api/settings")
+    @api_router.put("/settings")
     def update_settings(body: SettingsPatchBody) -> dict[str, Any]:
         patch = body.model_dump(exclude_none=True)
         updated = db.update_settings(patch)
         engine.sync_audio_config()
         return updated
 
-    @app.post("/api/camera/test")
+    @api_router.post("/camera/test")
     def camera_test(body: SettingsPatchBody | None = None) -> dict[str, Any]:
         patch = body.model_dump(exclude_none=True) if body is not None else {}
         merged = {**db.get_settings(), **patch}
         return engine.test_camera_source(merged)
 
-    @app.get("/video_feed")
+    app.include_router(api_router)
+
+    @app.get("/video_feed", dependencies=[Depends(require_api_auth)])
     def video_feed() -> StreamingResponse:
         def generate():
             while True:
                 jpg = engine.get_latest_jpeg()
                 if jpg:
-                    yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + jpg + b"\r\n"
+                    yield (
+                        b"--frame\r\nContent-Type: image/jpeg\r\n"
+                        + f"Content-Length: {len(jpg)}\r\n\r\n".encode("ascii")
+                        + jpg
+                        + b"\r\n"
+                    )
                 time.sleep(1.0 / engine.fps)
 
         return StreamingResponse(generate(), media_type="multipart/x-mixed-replace; boundary=frame")
@@ -486,18 +532,16 @@ def create_app(
     @app.websocket("/ws/alerts")
     async def ws_alerts(websocket: WebSocket) -> None:
         origin = websocket.headers.get("origin")
+        host_header = websocket.headers.get("host")
         if _is_cross_site_fetch(websocket.headers) or (
-            origin is not None and not _is_trusted_origin(origin)
+            origin is not None and not _is_trusted_origin(origin, host_header)
         ):
             await websocket.close(code=1008)
             return
 
-        candidate = (
-            _extract_bearer_token(websocket.headers)
-            or websocket.query_params.get("token")
-            or websocket.cookies.get(SESSION_COOKIE_NAME)
-        )
-        if not _is_valid_token(candidate):
+        bearer = _extract_bearer_token(websocket.headers)
+        ticket = websocket.query_params.get("ticket")
+        if not (_is_valid_token(bearer) or _consume_ws_ticket(ticket)):
             await websocket.close(code=1008)
             return
 
