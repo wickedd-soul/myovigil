@@ -63,6 +63,12 @@ jobs:
           test -n "$(find dist/MyoVigil.app -name 'pose_landmarker_lite.task' | head -n 1)"
           ls -lh dist/installer/MyoVigil-*.dmg
 
+      - name: Smoke-test frozen MyoVigil.app executable
+        env:
+          MYOVIGIL_SMOKE_TEST: '1'
+        run: |
+          ./dist/MyoVigil.app/Contents/MacOS/MyoVigil
+
       - name: Upload macOS .dmg artifact
         uses: actions/upload-artifact@v4
         with:
@@ -76,10 +82,13 @@ jobs:
           (startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != '')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_PATH: ${{ github.ref }}
         run: |
-          TARGET_TAG="${{ inputs.release_tag }}"
-          if [[ -z "$TARGET_TAG" && "${{ github.ref }}" == refs/tags/* ]]; then
-            TARGET_TAG="${{ github.ref_name }}"
+          TARGET_TAG="$INPUT_RELEASE_TAG"
+          if [[ -z "$TARGET_TAG" && "$REF_PATH" == refs/tags/* ]]; then
+            TARGET_TAG="$REF_NAME"
           fi
           echo "Uploading macOS .dmg to release $TARGET_TAG..."
           gh release upload "$TARGET_TAG" dist/installer/MyoVigil-*.dmg --clobber

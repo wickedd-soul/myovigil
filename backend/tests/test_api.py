@@ -326,6 +326,29 @@ def test_auth_verify_challenge_and_desktop_socket_hold(tmp_path: Path) -> None:
         sock.close()
 
 
+def test_desktop_darwin_alert_uses_argv_without_shell_or_string_interp(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import subprocess
+    import desktop
+
+    captured: list[list[str]] = []
+    monkeypatch.setattr(desktop.sys, "platform", "darwin")
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda cmd, **kwargs: captured.append(list(cmd)),
+    )
+
+    desktop._show_fatal_error('Error "Title" \\ test', 'Line 1\\path "quoted" `tick`')
+    assert len(captured) == 1
+    cmd = captured[0]
+    assert cmd[0] == "osascript"
+    assert "on run argv" in cmd
+    assert cmd[-2] == 'Error "Title" \\ test'
+    assert cmd[-1] == 'Line 1\\path "quoted" `tick`'
+
+
 def test_settings_validation_rejects_invalid_types_and_preserves_db(tmp_path: Path) -> None:
     app = create_app(db_path=tmp_path / "test_val.db", start_engine=False)
     with TestClient(app, headers=_auth_headers(app)) as client:

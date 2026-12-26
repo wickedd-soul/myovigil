@@ -79,14 +79,14 @@ MyoVigil runs **100% locally on the user's laptop or desktop** (Windows and macO
 
 #### Back-end
 - **POSIX SPA Traversal Fix (`backend/main.py` — `02ba541`):** Updated `serve_spa()` to reject literal backslashes (`\`) and any `..` path components across normalized paths before resolving static assets, ensuring `/..%5c...` returns `404` consistently on macOS and Linux (where `\` is not a native separator) as well as Windows.
-- **macOS Desktop Startup Error Alert (`desktop.py` — `b053367`):** Added a native `osascript` `display alert` fallback on `darwin` in `_show_fatal_error()` matching the Windows `MessageBoxW` behavior.
+- **macOS Desktop Startup Error Alert & Frozen Smoke Check (`desktop.py`, `backend/tests/test_api.py`):** Added a native `osascript` `display alert` fallback on `darwin` passing title/message cleanly via `on run argv` (preventing AppleScript backslash/quote escaping issues), plus `MYOVIGIL_SMOKE_TEST=1` (`verify_smoke_endpoints()`) to verify the bundled SPA, loopback auth, and offline `PoseLandmarker` inside frozen builds.
 
 #### Packaging & CI
-- **macOS Apple Silicon `.app` Bundle & `.dmg` Installer (`v0.2.1-alpha` — `b053367`, `52009339741`):**
+- **macOS Apple Silicon `.app` Bundle & `.dmg` Installer (`v0.2.1-alpha` — `b053367`):**
   - Extended `packaging/make_icon.py` with `--macos-iconset` (`16x16` through `512x512@2x` PNGs compiled into `myovigil.icns` via `iconutil`).
   - Added `packaging/myovigil_macos.spec` collecting `pywebview` Cocoa/WebKit frameworks (`objc`, `Foundation`, `AppKit`, `WebKit`, `Cocoa`, `Quartz`) and writing macOS `Info.plist` `NSCameraUsageDescription` and `NSMicrophoneUsageDescription` privacy prompts.
-  - Added `packaging/build_macos.sh` to build the iconset + Svelte UI, run `pytest` (`20/20 passed` on macOS arm64), package `MyoVigil.app`, apply ad-hoc Apple Silicon signing (`codesign --force --deep --sign -`), and create + verify `MyoVigil-0.2.1-alpha-macOS-arm64.dmg` (`155,390,111` bytes / `148.19 MB`, SHA-256 `160c93711efe1125ab118c684eb9e4fc6dd9c551c9a5ff7dca072ee97049306d`).
-  - Added `.github/workflows/build-macos.yml` targeting `macos-latest` (`arm64`) to build, verify `Info.plist`/`hdiutil`/bundle resources, and attach the `.dmg` directly to GitHub Releases (`v0.2.1-alpha`).
+  - Added `packaging/build_macos.sh` to build the iconset + Svelte UI, run `pytest`, package `MyoVigil.app`, apply ad-hoc Apple Silicon signing (`codesign --force --deep --sign -`), and create + verify `MyoVigil-0.2.1-alpha-macOS-arm64.dmg`.
+  - Hardened `.github/workflows/build-macos.yml` (`macos-latest` `arm64`) by routing `${{ inputs.release_tag }}`, `${{ github.ref }}`, and `${{ github.ref_name }}` strictly through `env:` variables (preventing shell expression injection) and executing `./dist/MyoVigil.app/Contents/MacOS/MyoVigil` with `MYOVIGIL_SMOKE_TEST=1` to verify the frozen `.app` executable before attaching the `.dmg` to GitHub Releases.
 
 ---
 
