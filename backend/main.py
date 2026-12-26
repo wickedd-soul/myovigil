@@ -578,6 +578,8 @@ def create_app(
                 raise HTTPException(status_code=404, detail="Not found")
             rel_path = full_path.lstrip("/\\")
             if rel_path:
+                if "\\" in rel_path or ".." in Path(rel_path.replace("\\", "/")).parts:
+                    raise HTTPException(status_code=404, detail="Not found")
                 candidate = (dist_root / rel_path).resolve()
                 if not candidate.is_relative_to(dist_root):
                     raise HTTPException(status_code=404, detail="Not found")
