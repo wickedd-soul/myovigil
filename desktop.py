@@ -50,6 +50,23 @@ def _show_fatal_error(title: str, message: str) -> None:
             ctypes.windll.user32.MessageBoxW(None, message, title, 0x10)
         except Exception:
             pass
+    elif sys.platform == "darwin":
+        try:
+            import subprocess
+
+            safe_title = title.replace('"', '\\"')
+            safe_msg = message[:900].replace('"', '\\"')
+            subprocess.run(
+                [
+                    "osascript",
+                    "-e",
+                    f'display alert "{safe_title}" message "{safe_msg}" as critical',
+                ],
+                check=False,
+                timeout=10,
+            )
+        except Exception:
+            pass
 
 
 def bind_loopback_socket() -> tuple[socket.socket, int]:
