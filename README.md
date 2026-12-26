@@ -11,9 +11,9 @@
 
 # MyoVigil v0.2.1-alpha — Offline Nocturnal Epilepsy, JME & Adherence Monitor
 
-> **Project Website & Windows Download (No Python or Coding Setup Required):**  
-> Visit **[https://wickedd-soul.github.io/myovigil/](https://wickedd-soul.github.io/myovigil/)** or grab **`MyoVigil-Setup-0.2.1-alpha.exe`** from **[GitHub Releases](https://github.com/wickedd-soul/myovigil/releases/latest)** (`v0.2.1-alpha`).  
-> *(Note: This early developmental alpha pre-release uses deterministic motion/FFT + pose/audio heuristics and is not yet Authenticode-signed, so Windows SmartScreen may show **"More info" -> "Run anyway"** until open-source code signing is connected.)*
+> **Project Website & Desktop Downloads (No Python or Coding Setup Required):**  
+> Visit **[https://wickedd-soul.github.io/myovigil/](https://wickedd-soul.github.io/myovigil/)** or grab **`MyoVigil-Setup-0.2.1-alpha.exe`** (Windows x64) / **`MyoVigil-0.2.1-alpha-macOS-arm64.dmg`** (macOS Apple Silicon) from **[GitHub Releases](https://github.com/wickedd-soul/myovigil/releases/latest)** (`v0.2.1-alpha`).  
+> *(Note: This early developmental alpha pre-release uses deterministic motion/FFT + pose/audio heuristics. Windows SmartScreen may show **"More info" -> "Run anyway"** until open-source Authenticode signing is connected; on macOS without a paid Apple Developer ID, drag `MyoVigil.app` to Applications and choose **System Settings -> Privacy & Security -> Open Anyway** on first launch.)*
 
 > **IMPORTANT NOTICE — NO CLINICAL DATASETS OR SEIZURE CLIPS YET (SEEKING CONTRIBUTORS):**  
 > **This project currently has NO real nocturnal seizure datasets or clinical seizure video clips; detection right now uses deterministic motion/FFT and audio heuristics calibrated only on synthetic test signals. We are actively looking for contributors (neuroscience students, researchers, clinicians, and ML engineers) to help gather publicly licensed or ethics-approved clinical/acted seizure clips and normal-sleep control datasets so we can train and validate our detection model efficiently—while keeping all user data 100% offline under GNU AGPLv3.**  
@@ -74,6 +74,21 @@ MyoVigil runs **100% locally on the user's laptop or desktop** (Windows and macO
 ---
 
 ## Release History & Detailed Changelog
+
+### 2026-12-27
+
+#### Back-end
+- **POSIX SPA Traversal Fix (`backend/main.py` — `02ba541`):** Updated `serve_spa()` to reject literal backslashes (`\`) and any `..` path components across normalized paths before resolving static assets, ensuring `/..%5c...` returns `404` consistently on macOS and Linux (where `\` is not a native separator) as well as Windows.
+- **macOS Desktop Startup Error Alert (`desktop.py` — `b053367`):** Added a native `osascript` `display alert` fallback on `darwin` in `_show_fatal_error()` matching the Windows `MessageBoxW` behavior.
+
+#### Packaging & CI
+- **macOS Apple Silicon `.app` Bundle & `.dmg` Installer (`v0.2.1-alpha` — `b053367`, `52009339741`):**
+  - Extended `packaging/make_icon.py` with `--macos-iconset` (`16x16` through `512x512@2x` PNGs compiled into `myovigil.icns` via `iconutil`).
+  - Added `packaging/myovigil_macos.spec` collecting `pywebview` Cocoa/WebKit frameworks (`objc`, `Foundation`, `AppKit`, `WebKit`, `Cocoa`, `Quartz`) and writing macOS `Info.plist` `NSCameraUsageDescription` and `NSMicrophoneUsageDescription` privacy prompts.
+  - Added `packaging/build_macos.sh` to build the iconset + Svelte UI, run `pytest` (`20/20 passed` on macOS arm64), package `MyoVigil.app`, apply ad-hoc Apple Silicon signing (`codesign --force --deep --sign -`), and create + verify `MyoVigil-0.2.1-alpha-macOS-arm64.dmg` (`155,390,111` bytes / `148.19 MB`, SHA-256 `160c93711efe1125ab118c684eb9e4fc6dd9c551c9a5ff7dca072ee97049306d`).
+  - Added `.github/workflows/build-macos.yml` targeting `macos-latest` (`arm64`) to build, verify `Info.plist`/`hdiutil`/bundle resources, and attach the `.dmg` directly to GitHub Releases (`v0.2.1-alpha`).
+
+---
 
 ### 2026-12-26
 
@@ -233,12 +248,14 @@ myovigil/
 │       ├── test_detector.py         # 7 unit tests for seizure/jerk detection, pose model, audio boost, IR dark, MP4 export
 │       └── test_api.py              # 13 integration tests for API auth, HMAC verify, socket lock, CSRF/origin/host guards, validation, purge, DirectShow, WASAPI dB
 ├── packaging/
-│   ├── build_windows.ps1            # One-command build pipeline (UI -> pytest -> PyInstaller -> Inno Setup)
+│   ├── build_windows.ps1            # One-command Windows build pipeline (UI -> pytest -> PyInstaller -> Inno Setup)
+│   ├── build_macos.sh               # One-command macOS build pipeline (.icns -> UI -> pytest -> .app -> codesign -> .dmg)
 │   ├── installer.iss                # Inno Setup 6 script producing MyoVigil-Setup-0.2.1-alpha.exe
-│   ├── make_icon.py                 # Generates multi-resolution Windows .ico badge
+│   ├── make_icon.py                 # Generates multi-resolution Windows .ico and macOS .iconset badges
 │   ├── requirements-build.txt       # Build-only tools (pyinstaller, pillow)
-│   ├── myovigil.ico                 # Application icon
-│   └── myovigil.spec                # PyInstaller --onedir bundle specification
+│   ├── myovigil.ico                 # Windows application icon
+│   ├── myovigil.spec                # Windows PyInstaller --onedir bundle specification
+│   └── myovigil_macos.spec          # macOS PyInstaller .app BUNDLE spec with camera/mic Info.plist keys
 └── frontend/
     ├── index.html
     ├── package.json
@@ -335,7 +352,8 @@ Runs Vite at `http://localhost:5173`. If the Python backend is not running, the 
 
 ## Roadmap
 
-- [x] **Windows Desktop Installer:** Standalone `MyoVigil-Setup-0.2.1-alpha.exe` published under [GitHub Releases](https://github.com/wickedd-soul/myovigil/releases/latest) (macOS `.dmg` planned next).
+- [x] **Windows Desktop Installer:** Standalone `MyoVigil-Setup-0.2.1-alpha.exe` published under [GitHub Releases](https://github.com/wickedd-soul/myovigil/releases/latest).
+- [x] **macOS Desktop Installer (Apple Silicon):** Standalone `MyoVigil-0.2.1-alpha-macOS-arm64.dmg` built via `macos-latest` and published under [GitHub Releases](https://github.com/wickedd-soul/myovigil/releases/latest).
 - [ ] **Code-Signed Releases:** Set up open-source Authenticode signing (SignPath Foundation) under **GNU AGPLv3** to remove Windows SmartScreen warnings.
 - [ ] **Clinical & Dataset Validation:** Calibrate sensitivity and reduce false alarms using publicly licensed or ethics-approved nocturnal seizure and normal-sleep control datasets with medical & neuroscience collaborators.
 

@@ -29,7 +29,7 @@
         "name": "MyoVigil",
         "softwareVersion": "0.2.1-alpha",
         "applicationCategory": "HealthApplication",
-        "operatingSystem": "Windows 10, Windows 11",
+        "operatingSystem": "Windows 10, Windows 11, macOS 12+ (Apple Silicon)",
         "license": "https://www.gnu.org/licenses/agpl-3.0",
         "url": "https://wickedd-soul.github.io/myovigil/",
         "downloadUrl": "https://github.com/wickedd-soul/myovigil/releases/download/v0.2.1-alpha/MyoVigil-Setup-0.2.1-alpha.exe",
@@ -829,6 +829,12 @@
             </svg>
             Download for Windows (.exe · 151.77 MB)
           </a>
+          <a
+            class="btn btn-secondary"
+            href="https://github.com/wickedd-soul/myovigil/releases/download/v0.2.1-alpha/MyoVigil-0.2.1-alpha-macOS-arm64.dmg"
+          >
+            Download for macOS Apple Silicon (.dmg · 148.19 MB)
+          </a>
           <a class="btn btn-secondary" href="https://github.com/wickedd-soul/myovigil/releases">
             All Releases &amp; Notes
           </a>
@@ -838,14 +844,19 @@
         </div>
 
         <div class="hash-bar">
-          <span><strong>SHA-256:</strong></span>
-          <span class="mono" id="shaValue">17E6FE99D16BDBC2DD2897846DAAB3134A5B87CA0377F1A63BB01338B3D972E8</span>
-          <button type="button" class="copy-btn" id="copyShaBtn">Copy</button>
+          <span><strong>Win SHA-256:</strong></span>
+          <span class="mono" id="shaWinValue">17E6FE99D16BDBC2DD2897846DAAB3134A5B87CA0377F1A63BB01338B3D972E8</span>
+          <button type="button" class="copy-btn" data-copy-target="shaWinValue">Copy</button>
+        </div>
+        <div class="hash-bar" style="margin-top: 8px;">
+          <span><strong>Mac SHA-256:</strong></span>
+          <span class="mono" id="shaMacValue">160C93711EFE1125AB118C684EB9E4FC6DD9C551C9A5FF7DCA072EE97049306D</span>
+          <button type="button" class="copy-btn" data-copy-target="shaMacValue">Copy</button>
         </div>
 
         <p style="margin-top: 10px; font-size: 12px; color: var(--muted);">
-          Windows 10/11 (x64) · Native OS WebView + Python Engine bundled (no coding or Python install required) ·
-          <em>SmartScreen may prompt "More info → Run anyway" until SignPath code signing is connected.</em>
+          Windows 10/11 (x64) &amp; macOS 12+ Apple Silicon (arm64) · Native OS WebView + Python Engine bundled (no coding or Python install required) ·
+          <em>Windows SmartScreen may prompt "More info → Run anyway" until SignPath code signing is connected; on macOS, drag to Applications and choose System Settings → Privacy &amp; Security → Open Anyway on first run.</em>
         </p>
 
         <div class="banner-amber">
@@ -1183,18 +1194,19 @@
           });
         });
 
-        var copyBtn = document.getElementById('copyShaBtn');
-        var shaEl = document.getElementById('shaValue');
-        if (copyBtn && shaEl) {
+        var copyButtons = document.querySelectorAll('[data-copy-target]');
+        copyButtons.forEach(function (copyBtn) {
           copyBtn.addEventListener('click', function () {
-            if (navigator.clipboard && navigator.clipboard.writeText) {
+            var targetId = copyBtn.getAttribute('data-copy-target');
+            var shaEl = targetId ? document.getElementById(targetId) : null;
+            if (shaEl && navigator.clipboard && navigator.clipboard.writeText) {
               navigator.clipboard.writeText(shaEl.textContent.trim()).then(function () {
                 copyBtn.textContent = 'Copied ✓';
                 setTimeout(function () { copyBtn.textContent = 'Copy'; }, 2000);
               });
             }
           });
-        }
+        });
       })();
     </script>
   </body>
